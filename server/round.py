@@ -14,7 +14,7 @@ batch1: REPS combined validity checks + aggregate over every ballot (S: 3, D2: o
 batch2: only if a combined check was non-zero: per-ballot checks for every ballot, every repetition
 batch3: aggregate over the ballots batch2 found valid
 """
-import hashlib, json, os, secrets, sys, tempfile, urllib.request, urllib.error
+import hashlib, hmac, json, os, random, sys, tempfile, urllib.request, urllib.error
 import numpy as np
 import openfhe
 from openfhe import BINARY
@@ -69,11 +69,20 @@ def exists(sid, path):
 
 
 def put_file(sid, path, data: bytes):
+    """Write-once upload. Rerunning a step is safe: a part that is already there must hold the same bytes."""
     parts = max(1, -(-len(data) // PART))
     for i in range(parts):
         chunk = data[i * PART:(i + 1) * PART]
-        st, b = _req("PUT", f"/api/s/{sid}/f/{path}?parts={parts}&part={i}", chunk,
-                     {"authorization": f"Bearer {KEY}", "content-type": "application/octet-stream"})
+        for attempt in range(4):
+            st, b = _req("PUT", f"/api/s/{sid}/f/{path}?parts={parts}&part={i}", chunk,
+                         {"authorization": f"Bearer {KEY}", "content-type": "application/octet-stream"})
+            if st != 502:
+                break
+        if st == 409:
+            st2, have = _req("GET", f"/api/s/{sid}/f/{path}?part={i}")
+            if st2 == 200 and have == chunk:
+                continue
+            raise RuntimeError(f"PUT {path} part {i}: already on the board with different content")
         if st != 200:
             raise RuntimeError(f"PUT {path} part {i}: {st} {b[:200]!r}")
 
@@ -113,7 +122,11 @@ def load_ballots(sid, survey, cc):
     board = get_json(f"/api/s/{sid}/board?round={r}")["ballots"]
     kept, receipts, dropped = [], [], []
     for b in board:
-        data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")
+        try:
+            data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")
+        except RuntimeError:
+            dropped.append({"receipt": b["receipt"], "reason": "missing or incomplete"})
+            continue
         if hashlib.sha256(data).hexdigest() != b["receipt"]:
             dropped.append({"receipt": b["receipt"], "reason": "hash mismatch"})
             continue
@@ -136,10 +149,12 @@ def upload_batch(sid, r, b, items, meta):
              json.dumps({"batch": b, "items": listing, **meta}).encode())
 
 
-def aggregate_items(cc, K, ballots, indices):
+def aggregate_items(cc, K, ballots, indices, seed_hex):
     S, D2 = fdfhe.aggregate(cc, K, [ballots[i] for i in indices])
     order = list(range(len(D2)))
-    secrets.SystemRandom().shuffle(order)          # unlink distances from experts
+    # unlink distances from experts; keyed by the server's secret so a rerun uploads the same bytes
+    key = hmac.new(KEY.encode(), f"d2-shuffle|{seed_hex}|{indices}".encode(), hashlib.sha256).digest()
+    random.Random(key).shuffle(order)
     return [(s, {"kind": "S", "j": j}) for j, s in enumerate(S)] + \
            [(D2[g], {"kind": "D2"}) for g in order]
 
@@ -150,13 +165,17 @@ def process(sid):
     if s["status"] != "closed":
         raise SystemExit(f"survey is '{s['status']}', expected 'closed'")
     r, K = s["round"], s["k"]
+    if exists(sid, f"rounds/{r}/server/batch1/list.json"):     # an earlier run uploaded batch1, then stopped
+        set_status(sid, "opening")
+        print("batch1 already on the board; status set to opening")
+        return
     cc, _ = load_context(sid)
     ballots, receipts, dropped = load_ballots(sid, s, cc)
     if not ballots:
         raise SystemExit("no readable ballots")
     seed = fdfhe.board_seed(receipts)
     items = [(c, {"kind": "combined", "rep": rep}) for rep, c in enumerate(combined_checks(cc, K, ballots, seed))]
-    items += aggregate_items(cc, K, ballots, list(range(len(ballots))))
+    items += aggregate_items(cc, K, ballots, list(range(len(ballots))), seed.hex())
     upload_batch(sid, r, 1, items, {"receipts": receipts, "dropped": dropped, "seed": seed.hex(),
                                     "included": list(range(len(ballots))), "K": K})
     set_status(sid, "opening")
@@ -229,7 +248,7 @@ def advance(sid):
         bad = sorted({it["ballot"] for i, it in enumerate(listing["items"]) if it["kind"] == "check" and np.any(vals[i] != 0)})
         good = [i for i in range(len(listing["receipts"])) if i not in bad]
         ballots, _, _ = load_ballots(sid, s, cc)
-        upload_batch(sid, r, 3, aggregate_items(cc, K, ballots, good),
+        upload_batch(sid, r, 3, aggregate_items(cc, K, ballots, good, listing["seed"]),
                      {**{k: listing[k] for k in ("receipts", "dropped", "seed")}, "K": K, "invalid": bad, "included": good})
         print(f"batch3: aggregate over {len(good)} valid ballots; invalid {bad}")
     else:
