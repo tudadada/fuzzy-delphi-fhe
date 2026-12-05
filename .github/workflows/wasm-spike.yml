@@ -67,5 +67,5 @@ jobs:
           git add web/vendor/openfhe web/fhe/cc.bin
           if ! git diff --cached --quiet; then
             git commit -m "Update vendored openfhe-wasm build and crypto context [skip ci]"
-            git pull --rebase -q origin main && git push
+            git pull --rebase --autostash -q origin main && git push
           fi
