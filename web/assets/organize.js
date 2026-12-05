@@ -16,7 +16,7 @@
 
   function linkRow(label, url) {
     return `<div class="linkrow"><span class="small muted">${esc(label)}</span>
-      <input readonly value="${esc(url)}" onfocus="this.select()">
+      <input readonly value="${esc(url)}">
       <button type="button" data-copy="${esc(url)}">${esc(t("org.links.copy"))}</button></div>`;
   }
 
@@ -27,6 +27,7 @@
     $("l-experts").innerHTML = tokens.experts.map((tk, i) => linkRow(`${i + 1}`, link("vote.html", id, tk))).join("");
   }
 
+  document.addEventListener("focusin", (e) => { if (e.target.matches(".linkrow input")) e.target.select(); });
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-copy]");
     if (!b) return;
