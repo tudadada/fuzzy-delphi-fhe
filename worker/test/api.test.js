@@ -55,9 +55,22 @@ test("holder writes only its own ceremony folder; files are write-once; multipar
   assert.deepStrictEqual([meta.parts, meta.done, meta.size], [2, 2, 1200]);
 });
 
-test("action writes keys/; experts vote only while open, once per round", async () => {
-  let r = await api(`/api/s/${S}/f/keys/pk.bin`, { method: "PUT", headers: auth(ACTION), body: "pk" });
+test("voting can't open before the ceremony's keys are on the board", async () => {
+  let r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "open" }) });
+  assert.strictEqual(r.status, 409);
+  r = await api(`/api/s/${S}/f/keys/pk.bin`, { method: "PUT", headers: auth(ACTION), body: "pk" });
   assert.strictEqual(r.status, 200);
+  r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "open" }) });
+  assert.strictEqual(r.status, 409);                         // eval keys still missing
+  assert.strictEqual((await (await api(`/api/s/${S}`)).json()).status, "ceremony");
+});
+
+test("action writes keys/; experts vote only while open, once per round", async () => {
+  let r;
+  for (const f of ["evalmult.bin", "evalrot.bin"]) {
+    r = await api(`/api/s/${S}/f/keys/${f}`, { method: "PUT", headers: auth(ACTION), body: f });
+    assert.strictEqual(r.status, 200);
+  }
   const ballot = crypto.randomBytes(2048);
   const rec = hex(ballot);
   r = await api(`/api/s/${S}/ballot?receipt=${rec}`, { method: "POST", headers: auth(T.experts[0]), body: ballot });

@@ -175,6 +175,7 @@
   "kh.status.published": "Results published",
   "vote.err.link": "This invitation link isn't valid. Ask the organizer for a new one.",
   "vote.err.notopen": "Voting isn't open right now.",
+  "vote.err.nokey": "This survey's lock isn't ready yet, so nothing was sent. Reload the page in a few minutes.",
   "vote.err.used": "This invitation has already been used in this round.",
   "vote.loading": "Preparing the lock on this device…",
   "results.pending": "Results for this round aren't published yet."
