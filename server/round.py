@@ -117,16 +117,14 @@ def load_context(sid):
     return cc, pk
 
 
-def load_ballots(sid, survey, cc):
+def load_ballots(sid, survey, cc, only=None):
+    """only: receipts fixed by batch1, so later batches index the same ballots in the same order."""
     r = survey["round"]
-    board = get_json(f"/api/s/{sid}/board?round={r}")["ballots"]
+    board = [{"receipt": x} for x in only] if only is not None else \
+        get_json(f"/api/s/{sid}/board?round={r}")["ballots"]
     kept, receipts, dropped = [], [], []
     for b in board:
-        try:
-            data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")
-        except RuntimeError:
-            dropped.append({"receipt": b["receipt"], "reason": "missing or incomplete"})
-            continue
+        data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")   # the board lists complete files only
         if hashlib.sha256(data).hexdigest() != b["receipt"]:
             dropped.append({"receipt": b["receipt"], "reason": "hash mismatch"})
             continue
@@ -238,7 +236,7 @@ def advance(sid):
         combined = [vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "combined"]
         if all(np.all(v == 0) for v in combined):
             return _publish(sid, s, listing, vals, 0, opened_by)
-        ballots, receipts, _ = load_ballots(sid, s, cc)
+        ballots, receipts, _ = load_ballots(sid, s, cc, listing["receipts"])
         seed = fdfhe.board_seed(receipts)
         checks = per_ballot_checks(cc, K, ballots, seed)
         items = [(checks[i][rep], {"kind": "check", "ballot": i, "rep": rep}) for i in range(len(ballots)) for rep in range(REPS)]
@@ -247,7 +245,7 @@ def advance(sid):
     elif b == 2:
         bad = sorted({it["ballot"] for i, it in enumerate(listing["items"]) if it["kind"] == "check" and np.any(vals[i] != 0)})
         good = [i for i in range(len(listing["receipts"])) if i not in bad]
-        ballots, _, _ = load_ballots(sid, s, cc)
+        ballots, _, _ = load_ballots(sid, s, cc, listing["receipts"])
         upload_batch(sid, r, 3, aggregate_items(cc, K, ballots, good, listing["seed"]),
                      {**{k: listing[k] for k in ("receipts", "dropped", "seed")}, "K": K, "invalid": bad, "included": good})
         print(f"batch3: aggregate over {len(good)} valid ballots; invalid {bad}")
