@@ -111,7 +111,7 @@ function parseRules(input) {
     if (v == null || v === "") continue;
     const x = Number(v);
     if (!Number.isFinite(x) || x < RULE_RANGE[k][0] || x > RULE_RANGE[k][1]) return null;
-    out[k] = Math.round(x * 1000) / 1000;
+    out[k] = x;
   }
   return out;
 }
