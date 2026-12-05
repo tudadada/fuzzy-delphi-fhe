@@ -28,6 +28,18 @@ test("admin creates a survey; wrong key refused", async () => {
   const v = await (await api(`/api/s/${S}`)).json();
   assert.strictEqual(v.status, "ceremony");
   assert.strictEqual(v.k, 2);
+  assert.deepStrictEqual(v.rules, { keep: 0.5, distance: 0.2, share: 0.75 });
+});
+
+test("organizer sets the decision rules at creation; out-of-range rules refused", async () => {
+  const make = (rules) => api("/api/surveys", { method: "POST",
+    body: JSON.stringify({ admin_key: ADMIN, criteria: [{ en: "A" }], experts: 1, rules }) });
+  for (const rules of [{ keep: 1.2 }, { share: 0.3 }, { distance: "x" }, { weight: 1 }, "0.5"])
+    assert.strictEqual((await make(rules)).status, 400, JSON.stringify(rules));
+  const r = await make({ keep: 0.7, share: "0.8", distance: "" });
+  assert.strictEqual(r.status, 200);
+  const v = await (await api(`/api/s/${(await r.json()).id}`)).json();
+  assert.deepStrictEqual(v.rules, { keep: 0.7, distance: 0.2, share: 0.8 });
 });
 
 test("whoami identifies roles", async () => {
@@ -55,9 +67,22 @@ test("holder writes only its own ceremony folder; files are write-once; multipar
   assert.deepStrictEqual([meta.parts, meta.done, meta.size], [2, 2, 1200]);
 });
 
-test("action writes keys/; experts vote only while open, once per round", async () => {
-  let r = await api(`/api/s/${S}/f/keys/pk.bin`, { method: "PUT", headers: auth(ACTION), body: "pk" });
+test("voting can't open before the ceremony's keys are on the board", async () => {
+  let r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "open" }) });
+  assert.strictEqual(r.status, 409);
+  r = await api(`/api/s/${S}/f/keys/pk.bin`, { method: "PUT", headers: auth(ACTION), body: "pk" });
   assert.strictEqual(r.status, 200);
+  r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "open" }) });
+  assert.strictEqual(r.status, 409);                         // eval keys still missing
+  assert.strictEqual((await (await api(`/api/s/${S}`)).json()).status, "ceremony");
+});
+
+test("action writes keys/; experts vote only while open, once per round", async () => {
+  let r;
+  for (const f of ["evalmult.bin", "evalrot.bin"]) {
+    r = await api(`/api/s/${S}/f/keys/${f}`, { method: "PUT", headers: auth(ACTION), body: f });
+    assert.strictEqual(r.status, 200);
+  }
   const ballot = crypto.randomBytes(2048);
   const rec = hex(ballot);
   r = await api(`/api/s/${S}/ballot?receipt=${rec}`, { method: "POST", headers: auth(T.experts[0]), body: ballot });
@@ -78,6 +103,33 @@ test("action writes keys/; experts vote only while open, once per round", async 
   assert.ok(back.equals(ballot));
 });
 
+// Starts a ballot upload, sends half of the body, then drops the connection.
+function abortedBallot(token, receipt, size) {
+  return new Promise((done) => {
+    const http = require("node:http");
+    const u = new URL(`${BASE}/api/s/${S}/ballot?receipt=${receipt}`);
+    const rq = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: "POST",
+      headers: { ...auth(token), "content-length": size } });
+    rq.on("error", () => done());
+    rq.on("response", (r) => { r.resume(); done(); });
+    rq.write(crypto.randomBytes(size / 2), () => setTimeout(() => { rq.destroy(); done(); }, 300));
+  });
+}
+
+test("an interrupted ballot upload stays off the board and the invite can vote again", async () => {
+  await abortedBallot(T.experts[2], hex(Buffer.from("never finished")), 200000);
+  await new Promise((ok) => setTimeout(ok, 500));
+  let board = await (await api(`/api/s/${S}/board`)).json();
+  assert.strictEqual(board.ballots.length, 1);
+  const ballot = crypto.randomBytes(3000);
+  const r = await api(`/api/s/${S}/ballot?receipt=${hex(ballot)}`, { method: "POST", headers: auth(T.experts[2]), body: ballot });
+  assert.strictEqual(r.status, 200);
+  board = await (await api(`/api/s/${S}/board`)).json();
+  assert.deepStrictEqual(board.ballots.length, 2);
+  const again = await api(`/api/s/${S}/ballot?receipt=${hex(ballot)}`, { method: "POST", headers: auth(T.experts[2]), body: ballot });
+  assert.strictEqual(again.status, 409);                     // a completed ballot can't be replaced
+});
+
 test("closing stops voting", async () => {
   let r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "closed" }) });
   assert.strictEqual(r.status, 200);
@@ -90,4 +142,8 @@ test("static site is served", async () => {
   const r = await api("/vote.html");
   assert.strictEqual(r.status, 200);
   assert.match(await r.text(), /vote\.js/);
+  const csp = r.headers.get("content-security-policy") || "";
+  assert.match(csp, /script-src 'self' /);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.strictEqual(r.headers.get("x-content-type-options"), "nosniff");
 });

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS surveys (
   title     TEXT NOT NULL,           -- JSON {en, vi}
   criteria  TEXT NOT NULL,           -- JSON [{en, vi}, ...]
   k         INTEGER NOT NULL,
+  rules     TEXT,                    -- JSON {keep, distance, share}, fixed at creation; NULL = defaults
   round     INTEGER NOT NULL DEFAULT 1,
   status    TEXT NOT NULL DEFAULT 'ceremony',   -- ceremony | open | closed | opening | published
   created   INTEGER NOT NULL

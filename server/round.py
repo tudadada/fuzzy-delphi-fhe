@@ -10,18 +10,18 @@ Batches live under rounds/{r}/server/batch{b}/ :
 Key holders upload rounds/{r}/partial/{i}/batch{b}/{n}.bin (or .../partial/{i}/as{j}/batch{b}/ when
 rebuilding absent holder j's key). Holder 1's key always does the "lead" partial decryption.
 
-batch1: REPS combined validity checks + aggregate over every ballot (S: 3, D2: one per ballot, shuffled)
+batch1: REPS combined validity checks + tally (level histogram) over every ballot
 batch2: only if a combined check was non-zero: per-ballot checks for every ballot, every repetition
-batch3: aggregate over the ballots batch2 found valid
+batch3: tally over the ballots batch2 found valid
 """
-import hashlib, json, os, secrets, sys, tempfile, urllib.request, urllib.error
+import hashlib, json, os, sys, tempfile, urllib.request, urllib.error
 import numpy as np
 import openfhe
 from openfhe import BINARY
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import fdfhe
-from fdfhe.params import P, REPS
+from fdfhe.params import LV, P, REPS
 from fdfhe.batch import combined_checks, per_ballot_checks
 
 BASE = os.environ.get("FDFHE_API", "http://127.0.0.1:8787").rstrip("/")
@@ -69,11 +69,20 @@ def exists(sid, path):
 
 
 def put_file(sid, path, data: bytes):
+    """Write-once upload. Rerunning a step is safe: a part that is already there must hold the same bytes."""
     parts = max(1, -(-len(data) // PART))
     for i in range(parts):
         chunk = data[i * PART:(i + 1) * PART]
-        st, b = _req("PUT", f"/api/s/{sid}/f/{path}?parts={parts}&part={i}", chunk,
-                     {"authorization": f"Bearer {KEY}", "content-type": "application/octet-stream"})
+        for attempt in range(4):
+            st, b = _req("PUT", f"/api/s/{sid}/f/{path}?parts={parts}&part={i}", chunk,
+                         {"authorization": f"Bearer {KEY}", "content-type": "application/octet-stream"})
+            if st != 502:
+                break
+        if st == 409:
+            st2, have = _req("GET", f"/api/s/{sid}/f/{path}?part={i}")
+            if st2 == 200 and have == chunk:
+                continue
+            raise RuntimeError(f"PUT {path} part {i}: already on the board with different content")
         if st != 200:
             raise RuntimeError(f"PUT {path} part {i}: {st} {b[:200]!r}")
 
@@ -108,12 +117,14 @@ def load_context(sid):
     return cc, pk
 
 
-def load_ballots(sid, survey, cc):
+def load_ballots(sid, survey, cc, only=None):
+    """only: receipts fixed by batch1, so later batches index the same ballots in the same order."""
     r = survey["round"]
-    board = get_json(f"/api/s/{sid}/board?round={r}")["ballots"]
+    board = [{"receipt": x} for x in only] if only is not None else \
+        get_json(f"/api/s/{sid}/board?round={r}")["ballots"]
     kept, receipts, dropped = [], [], []
     for b in board:
-        data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")
+        data = get_file(sid, f"rounds/{r}/ballots/{b['receipt']}.bin")   # the board lists complete files only
         if hashlib.sha256(data).hexdigest() != b["receipt"]:
             dropped.append({"receipt": b["receipt"], "reason": "hash mismatch"})
             continue
@@ -137,11 +148,7 @@ def upload_batch(sid, r, b, items, meta):
 
 
 def aggregate_items(cc, K, ballots, indices):
-    S, D2 = fdfhe.aggregate(cc, K, [ballots[i] for i in indices])
-    order = list(range(len(D2)))
-    secrets.SystemRandom().shuffle(order)          # unlink distances from experts
-    return [(s, {"kind": "S", "j": j}) for j, s in enumerate(S)] + \
-           [(D2[g], {"kind": "D2"}) for g in order]
+    return [(fdfhe.tally(cc, [ballots[i] for i in indices]), {"kind": "tally", "slots": LV * K})]
 
 
 # ---------------------------------------------------------------- phases
@@ -150,6 +157,10 @@ def process(sid):
     if s["status"] != "closed":
         raise SystemExit(f"survey is '{s['status']}', expected 'closed'")
     r, K = s["round"], s["k"]
+    if exists(sid, f"rounds/{r}/server/batch1/list.json"):     # an earlier run uploaded batch1, then stopped
+        set_status(sid, "opening")
+        print("batch1 already on the board; status set to opening")
+        return
     cc, _ = load_context(sid)
     ballots, receipts, dropped = load_ballots(sid, s, cc)
     if not ballots:
@@ -163,7 +174,7 @@ def process(sid):
     print(f"batch1: {len(items)} ciphertexts for {len(ballots)} ballots ({len(dropped)} dropped)")
 
 
-def _fuse_batch(sid, cc, r, b, n_items, K):
+def _fuse_batch(sid, cc, r, b, items, K):
     """Returns decrypted vectors, or None if not every holder's partial is in yet."""
     files = get_json(f"/api/s/{sid}/list?prefix=rounds/{r}/partial/")
     have = {f["path"] for f in files if f["done"] == f["parts"]}
@@ -172,17 +183,17 @@ def _fuse_batch(sid, cc, r, b, n_items, K):
         cands = [f"rounds/{r}/partial/{j}/batch{b}"] + \
                 [f"rounds/{r}/partial/{i}/as{j}/batch{b}" for i in (1, 2, 3) if i != j]
         for c in cands:
-            if all(f"{c}/{n}.bin" in have for n in range(n_items)):
+            if all(f"{c}/{n}.bin" in have for n in range(len(items))):
                 sets[j] = c
                 break
     if len(sets) < 3:
         print(f"batch{b}: partials from holders {sorted(sets)} only; waiting")
         return None
     vals = []
-    for n in range(n_items):
+    for n, it in enumerate(items):
         parts = [_load(openfhe.DeserializeCiphertext, get_file(sid, f"{sets[j]}/{n}.bin"), f"p{j}.bin") for j in (1, 2, 3)]
         pt = cc.MultipartyDecryptFusion(parts)
-        pt.SetLength(K)
+        pt.SetLength(it.get("slots", K))
         v = np.array(pt.GetPackedValue(), dtype=np.int64)
         vals.append(np.where(v > P // 2, v - P, v))
     return vals
@@ -190,12 +201,16 @@ def _fuse_batch(sid, cc, r, b, n_items, K):
 
 def _publish(sid, s, listing, vals, invalid, opened_by):
     K = listing["K"]
-    S = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "S"])
-    D2 = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "D2"])
-    G = D2.shape[0]
+    H = next((vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "tally"), None)
+    if H is None:   # batch uploaded before the tally format: S rows + one D2 row per expert
+        S = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "S"])
+        D2 = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "D2"])
+        criteria = fdfhe.results.summarize_distances(S, D2, D2.shape[0], s.get("rules"))
+    else:
+        criteria = fdfhe.summarize(H, K, s.get("rules"))
     res = {"survey": sid, "round": s["round"], "opened_by": opened_by, "voted": len(listing["receipts"]) + len(listing["dropped"]),
            "invalid": invalid + len(listing["dropped"]), "board_url": f"/api/s/{sid}/board?round={s['round']}",
-           "criteria": fdfhe.summarize(S, D2, G)}
+           "rules": fdfhe.survey_rules(s.get("rules")), "criteria": criteria}
     put_file(sid, f"rounds/{s['round']}/results.json", json.dumps(res, ensure_ascii=False, indent=1).encode())
     set_status(sid, "published")
     print("published", json.dumps(res)[:500])
@@ -211,7 +226,7 @@ def advance(sid):
     while exists(sid, f"rounds/{r}/server/batch{b + 1}/list.json"):
         b += 1
     listing = json.loads(get_file(sid, f"rounds/{r}/server/batch{b}/list.json"))
-    vals = _fuse_batch(sid, cc, r, b, len(listing["items"]), K)
+    vals = _fuse_batch(sid, cc, r, b, listing["items"], K)
     if vals is None:
         return
     opened_by = 2   # holders who took part directly; refined by the UI later
@@ -219,7 +234,7 @@ def advance(sid):
         combined = [vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "combined"]
         if all(np.all(v == 0) for v in combined):
             return _publish(sid, s, listing, vals, 0, opened_by)
-        ballots, receipts, _ = load_ballots(sid, s, cc)
+        ballots, receipts, _ = load_ballots(sid, s, cc, listing["receipts"])
         seed = fdfhe.board_seed(receipts)
         checks = per_ballot_checks(cc, K, ballots, seed)
         items = [(checks[i][rep], {"kind": "check", "ballot": i, "rep": rep}) for i in range(len(ballots)) for rep in range(REPS)]
@@ -228,7 +243,7 @@ def advance(sid):
     elif b == 2:
         bad = sorted({it["ballot"] for i, it in enumerate(listing["items"]) if it["kind"] == "check" and np.any(vals[i] != 0)})
         good = [i for i in range(len(listing["receipts"])) if i not in bad]
-        ballots, _, _ = load_ballots(sid, s, cc)
+        ballots, _, _ = load_ballots(sid, s, cc, listing["receipts"])
         upload_batch(sid, r, 3, aggregate_items(cc, K, ballots, good),
                      {**{k: listing[k] for k in ("receipts", "dropped", "seed")}, "K": K, "invalid": bad, "included": good})
         print(f"batch3: aggregate over {len(good)} valid ballots; invalid {bad}")

@@ -21,13 +21,13 @@ The **fuzzy Delphi method** lets experts answer on a linguistic scale (very low 
 | Role | Task |
 |---|---|
 | **Expert** | Marks one of 5 levels per criterion. The ballot is **encrypted on their own device** before it is sent. |
-| **Server** | Receives ciphertexts only. Validates ballots, maps them to fuzzy numbers, computes fuzzy means, defuzzified scores and per-expert distances — **entirely on ciphertexts**. |
+| **Server** | Receives ciphertexts only. Validates ballots, maps them to fuzzy numbers, adds them into a histogram (how many experts chose each level of each criterion) — **entirely on ciphertexts**. Fuzzy means, defuzzified scores and consensus shares follow exactly from the decrypted histogram. |
 | **Committee (3 members)** | Each holds one key share. **Any 2 of 3** can decrypt the result (v0.2; v0.1 required all 3). A single member alone obtains meaningless data. |
 | **Auditor (anyone)** | Recomputes the aggregation from the published ciphertexts and checks it matches the server's claimed result. |
 
 **Ballot validation:** experts submit a one-hot "pick 1 of 5" ballot (0/1). On the ciphertext, the server checks (1) the levels sum to 1 and (2) each entry satisfies x(x−1) = 0. The check is multiplied by random values: a valid ballot decrypts to 0, an invalid one to random noise — the committee learns which ballot is invalid but not what it contains. Since the server maps levels to fuzzy numbers itself, a ≤ b ≤ c is guaranteed by construction.
 
-Fuzzy Delphi rules follow Chen (2000) and Cheng & Lin (2002): consensus when distance d ≤ 0.2 for ≥ 75% of experts; a criterion is kept when its defuzzified score ≥ 0.5.
+Fuzzy Delphi rules follow Chen (2000) and Cheng & Lin (2002): consensus when distance d ≤ 0.2 for ≥ 75% of experts; a criterion is kept when its defuzzified score ≥ 0.5. These are the defaults: the organizer can set the three thresholds per survey (Decision rules on the Organize page, `rules` in the create request). They are fixed at creation and published in `results.json`, and `server/audit.py` recomputes with them. A D1 database created before this setting needs `worker/migrations/0001_survey_rules.sql` once.
 
 > ⚠️ **Security notice (v0.1–v0.2):** the ballot-validity check in `03`, `04` and `05` is **flawed**. It summed x(x−1) over the 5 levels before masking, so a non-one-hot ballot such as (2, b, c, 0, 0) with b + c = −1 and bc = 2 (mod p) passes the check. In tests this distorted the fuzzy mean by over 1,000× on a 0–1 scale. **Fixed in v0.3 (`07_public_validity.py`). Do not use earlier versions.**
 
@@ -76,7 +76,7 @@ Changes made in response to external review:
 
 1. **2-of-3 threshold decryption** instead of 3-of-3. At setup each member Shamir-shares its key share with the others (OpenFHE `ShareKeys` / `RecoverSharedKey`). If one member is absent, the other two reconstruct the missing part and decrypt.
 2. **Public verifiability against a cheating server.** Each expert keeps a receipt (SHA-256 of their ciphertext). The server publishes all ballots on a bulletin board. Because the aggregation is deterministic and uses no secrets, **anyone can recompute it** and compare with the server's published result. This catches a server that **drops a ballot** (an expert's receipt is missing) or **computes incorrectly** (recomputation mismatch).
-3. **Shuffled consensus distances.** The server randomly permutes per-expert distances before decryption, so the committee sees the distribution of distances but cannot link a distance to a particular expert (assuming the server does not collude with the committee).
+3. **Shuffled consensus distances.** The server randomly permutes per-expert distances before decryption, so the committee sees the distribution of distances but cannot link a distance to a particular expert (assuming the server does not collude with the committee). **Replaced in v0.5 by histogram decryption:** each distance row was effectively the whole ballot (it can be inverted back to the expert's answers), so the committee now decrypts only the per-criterion level counts and no per-expert value at all.
 
 | Experts × Criteria | Absent member | Upload | Total time | Cheaters caught | Exact | Audit matches | Dropped ballot caught | Wrong computation caught |
 |---|---|---|---|---|---|---|---|---|
@@ -146,7 +146,7 @@ See **[SECURITY.md](SECURITY.md)**: threat model, proofs of ballot-validation so
 ## Known limitations
 
 1. ~~Server dropping ballots or computing incorrectly is not detected.~~ **Addressed in v0.2** via receipts and public recomputation; the validity check became publicly verifiable in **v0.3**.
-2. The committee learns **which submission was invalid**. ~~It also learns each expert's distance from consensus~~ — v0.2 shuffles distances, but this only holds if the server does not collude with the committee.
+2. The committee learns **which submission was invalid**. ~~It also learns each expert's distance from consensus~~ — since v0.5 only the per-criterion histogram of levels is decrypted, so answers are no longer linked across criteria or rounds.
 3. ~~Only 3-of-3.~~ **v0.2 supports 2-of-3.** Larger t-of-n configurations are untested. Any 2 colluding members can decrypt individual ballots — this is inherent to a 2-of-3 threshold.
 4. No protection yet against experts submitting **maliciously crafted ciphertexts** (not honestly generated encryptions). This would require zero-knowledge proofs of correct encryption — open work.
 5. Cost is much higher than secret sharing (see comparison).

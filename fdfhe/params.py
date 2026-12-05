@@ -17,5 +17,16 @@ LEVEL_NAMES = {
 CONSENSUS_DISTANCE = 0.2
 CONSENSUS_SHARE = 0.75
 KEEP_THRESHOLD = 0.5
+# Defaults for surveys created without their own rules (the organizer can set these per survey)
+DEFAULT_RULES = {"keep": KEEP_THRESHOLD, "distance": CONSENSUS_DISTANCE, "share": CONSENSUS_SHARE}
+
+
+def survey_rules(rules=None):
+    """Decision rules of a survey: its own values where set, the defaults elsewhere."""
+    out = dict(DEFAULT_RULES)
+    for k, v in (rules or {}).items():
+        if k in out and v is not None:
+            out[k] = float(v)
+    return out
 
 MASK_DOMAIN = b"encrypted-fuzzy-delphi/v0.4/validity-mask"

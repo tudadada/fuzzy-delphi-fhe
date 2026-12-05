@@ -77,6 +77,7 @@
     $("busy-text").textContent = t("vote.locking");
     let bytes;
     try {
+      if (live && BallotCrypto.demo) throw new Error("survey key not loaded");
       bytes = await BallotCrypto.encrypt(answers);
     } catch (e) {
       console.error(e); show("review"); stage("st-pick"); $("err2").textContent = t("vote.err.crypto"); return;
@@ -115,7 +116,9 @@
       const { m, ccBytes } = await Fd.wasm();
       BallotCrypto.ready({ m, ccBytes, pkBytes: await Fd.api.get(Fd.sid, "keys/pk.bin") });
     } catch (e) {
-      console.error(e); $("err2").textContent = t("vote.err.crypto");
+      // keep sending disabled: without the survey's key the invitation would be spent on an unreadable ballot
+      console.error(e); $("err2").textContent = t(e.status === 404 ? "vote.err.nokey" : "vote.err.crypto");
+      return;
     }
     $("submit").disabled = false;
   }

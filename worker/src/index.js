@@ -84,7 +84,13 @@ async function putPart(env, sid, path, idx, parts, body, size) {
   } catch (_) {
     return err(409, "this file is already on the board and can't be replaced");
   }
-  await env.FILES.put(kvKey(sid, path, idx), body);
+  try {
+    await env.FILES.put(kvKey(sid, path, idx), body);
+  } catch (_) {
+    // the upload broke off (dropped connection, aborted stream): free the part so it can be sent again
+    await env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ? AND idx = ?").bind(sid, path, idx).run();
+    return err(502, "upload interrupted; send this part again");
+  }
   await env.DB.prepare(
     "UPDATE files SET done = (SELECT COUNT(*) FROM file_parts WHERE survey = ?1 AND path = ?2), " +
     "size = (SELECT COALESCE(SUM(size),0) FROM file_parts WHERE survey = ?1 AND path = ?2) WHERE survey = ?1 AND path = ?2")
@@ -92,18 +98,41 @@ async function putPart(env, sid, path, idx, parts, body, size) {
   return json({ ok: true, path, idx });
 }
 
+// Fuzzy Delphi decision rules (same defaults as fdfhe/params.py), each with its allowed range
+const DEFAULT_RULES = { keep: 0.5, distance: 0.2, share: 0.75 };
+const RULE_RANGE = { keep: [0.05, 0.95], distance: [0.05, 0.5], share: [0.5, 1] };
+
+function parseRules(input) {
+  if (input == null) return {};
+  if (typeof input !== "object") return null;
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!(k in RULE_RANGE)) return null;
+    if (v == null || v === "") continue;
+    const x = Number(v);
+    if (!Number.isFinite(x) || x < RULE_RANGE[k][0] || x > RULE_RANGE[k][1]) return null;
+    out[k] = x;
+  }
+  return out;
+}
+
 async function getSurvey(env, sid) {
   const s = await env.DB.prepare("SELECT * FROM surveys WHERE id = ?").bind(sid).first();
   if (!s) return null;
-  return { ...s, title: JSON.parse(s.title), criteria: JSON.parse(s.criteria) };
+  return { ...s, title: JSON.parse(s.title), criteria: JSON.parse(s.criteria),
+    rules: { ...DEFAULT_RULES, ...(s.rules ? JSON.parse(s.rules) : {}) } };
 }
+
+// A ballot is on the board only once its file is complete; an interrupted upload never appears.
+const BALLOT_DONE = "JOIN files f ON f.survey = b.survey AND f.done = f.parts AND " +
+  "f.path = 'rounds/' || b.round || '/ballots/' || b.receipt || '.bin'";
 
 async function surveyView(env, s) {
   const files = await env.DB.prepare("SELECT path, parts, done, size FROM files WHERE survey = ? AND done = parts")
     .bind(s.id).all();
-  const ballots = await env.DB.prepare("SELECT COUNT(*) AS n FROM ballots WHERE survey = ? AND round = ?")
+  const ballots = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ballots b ${BALLOT_DONE} WHERE b.survey = ? AND b.round = ?`)
     .bind(s.id, s.round).first();
-  return { id: s.id, title: s.title, criteria: s.criteria, k: s.k, round: s.round, status: s.status,
+  return { id: s.id, title: s.title, criteria: s.criteria, k: s.k, rules: s.rules, round: s.round, status: s.status,
     ballots: ballots.n, files: files.results };
 }
 
@@ -113,12 +142,15 @@ async function createSurvey(req, env) {
   const criteria = Array.isArray(body.criteria) ? body.criteria.filter((c) => c && (c.en || c.vi)) : [];
   const experts = Math.min(Math.max(parseInt(body.experts, 10) || 0, 1), 500);
   if (criteria.length < 1 || criteria.length > 800) return err(400, "add between 1 and 800 criteria");
+  const rules = parseRules(body.rules);
+  if (!rules) return err(400, "rules: keep 0.05-0.95, distance 0.05-0.5, share 0.5-1");
   const id = newId();
   const now = Date.now();
   const tokens = { organizer: newToken(), holders: [newToken(), newToken(), newToken()], experts: [] };
   for (let i = 0; i < experts; i++) tokens.experts.push(newToken());
-  const stmts = [env.DB.prepare("INSERT INTO surveys (id, title, criteria, k, created) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, JSON.stringify(body.title || {}), JSON.stringify(criteria), criteria.length, now)];
+  const stmts = [env.DB.prepare("INSERT INTO surveys (id, title, criteria, k, rules, created) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(id, JSON.stringify(body.title || {}), JSON.stringify(criteria), criteria.length,
+      Object.keys(rules).length ? JSON.stringify(rules) : null, now)];
   const add = async (t, role, member = null) =>
     stmts.push(env.DB.prepare("INSERT INTO tokens (hash, survey, role, member) VALUES (?, ?, ?, ?)")
       .bind(await sha256hex(t), id, role, member));
@@ -129,6 +161,14 @@ async function createSurvey(req, env) {
   return json({ id, tokens });
 }
 
+const SURVEY_KEYS = ["keys/pk.bin", "keys/evalmult.bin", "keys/evalrot.bin"];
+async function keysReady(env, sid) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM files WHERE survey = ? AND done = parts AND path IN (${SURVEY_KEYS.map(() => "?").join(", ")})`)
+    .bind(sid, ...SURVEY_KEYS).first();
+  return row.n === SURVEY_KEYS.length;
+}
+
 const NEXT = { ceremony: ["open"], open: ["closed"], closed: ["opening", "open"], opening: ["published"], published: ["open"] };
 
 async function setStatus(req, env, s) {
@@ -136,6 +176,9 @@ async function setStatus(req, env, s) {
   if (!actor || !["organizer", "action"].includes(actor.role)) return err(403, "not allowed");
   const { status } = await req.json().catch(() => ({}));
   if (!(NEXT[s.status] || []).includes(status)) return err(409, `can't go from ${s.status} to ${status}`);
+  if (status === "open" && s.status === "ceremony" && !(await keysReady(env, s.id))) {
+    return err(409, "the key ceremony isn't finished: keys/pk.bin, evalmult.bin and evalrot.bin must be on the board");
+  }
   if (status === "open" && s.status === "published") {
     await env.DB.prepare("UPDATE surveys SET status = 'open', round = round + 1 WHERE id = ?").bind(s.id).run();
   } else {
@@ -164,7 +207,21 @@ async function submitBallot(req, env, s) {
     await env.DB.prepare("INSERT INTO ballots (survey, round, token, receipt, created) VALUES (?, ?, ?, ?, ?)")
       .bind(s.id, s.round, actor.hash, receipt, Date.now()).run();
   } catch (_) {
-    return err(409, "this invitation has already voted in this round");
+    // One ballot per invite per round, unless the earlier upload never completed: then replace it.
+    const prev = await env.DB.prepare("SELECT receipt FROM ballots WHERE survey = ? AND round = ? AND token = ?")
+      .bind(s.id, s.round, actor.hash).first();
+    if (!prev) return err(409, "this invitation has already voted in this round");
+    const old = `rounds/${s.round}/ballots/${prev.receipt}.bin`;
+    // Each statement re-checks completeness, so an upload finishing meanwhile is never deleted.
+    const [moved] = await env.DB.batch([
+      env.DB.prepare("UPDATE ballots SET receipt = ?, created = ? WHERE survey = ? AND round = ? AND token = ? AND receipt = ? " +
+        "AND NOT EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done = parts)")
+        .bind(receipt, Date.now(), s.id, s.round, actor.hash, prev.receipt, s.id, old),
+      env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ? " +
+        "AND EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done < parts)").bind(s.id, old, s.id, old),
+      env.DB.prepare("DELETE FROM files WHERE survey = ? AND path = ? AND done < parts").bind(s.id, old),
+    ]);
+    if (!moved.meta.changes) return err(409, "this invitation has already voted in this round");
   }
   // The receipt is the client's SHA-256 of the bytes; the round workflow re-hashes and drops mismatches.
   return putPart(env, s.id, `rounds/${s.round}/ballots/${receipt}.bin`, 0, 1, req.body, size);
@@ -220,7 +277,8 @@ export default {
       }
       if (rest[0] === "board" && req.method === "GET") {
         const round = parseInt(url.searchParams.get("round") || s.round, 10);
-        const rows = await env.DB.prepare("SELECT receipt, created FROM ballots WHERE survey = ? AND round = ? ORDER BY created, receipt")
+        const rows = await env.DB.prepare(
+          `SELECT b.receipt, b.created FROM ballots b ${BALLOT_DONE} WHERE b.survey = ? AND b.round = ? ORDER BY b.created, b.receipt`)
           .bind(s.id, round).all();
         return json({ survey: s.id, round, status: s.status, ballots: rows.results });
       }

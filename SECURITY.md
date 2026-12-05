@@ -84,13 +84,13 @@ Each expert keeps a receipt h_i = H(ct_i). The server publishes BB, the list of 
 
 *Proof.* (1) Altering ct_i to ct′ ≠ ct_i with H(ct′) = h_i requires a second preimage. (2)–(3) The auditor's recomputation produces the exact ciphertext the honest server would produce, because every operation is deterministic (verified empirically: recomputed hashes match byte-for-byte). A server publishing a different ciphertext with the same hash finds a collision. ∎
 
-**Not covered:** the shuffle of consensus distances uses server randomness and is a privacy measure, not a verifiable step; and the committee's decryptions are trusted (Gap G3).
+**Not covered:** the committee's decryptions are trusted (Gap G3). (Since v0.5 there is no shuffle step: the tally is a plain sum of ballots, so the whole aggregation is deterministic and recomputable.)
 
 ## 6. Ballot privacy — proof sketch and gaps
 
 **Claim.** An adversary corrupting at most one committee member, and observing everything public, learns about honest valid ballots nothing beyond the leakage
 
-  𝓛 = (aggregate fuzzy means and defuzzified scores; one validity bit per ballot; the multiset of consensus distances, if the server does not collude; the content of invalid ballots).
+  𝓛 = (aggregate fuzzy means and defuzzified scores; one validity bit per ballot; for each criterion, how many valid ballots chose each level; the content of invalid ballots).
 
 **Sketch.**
 1. **Shamir shares.** With t = 2, one member holds one share of each other member's key share; a single Shamir share is independent of the secret. The corrupted member's view of the key material is simulatable.
@@ -109,7 +109,7 @@ Each expert keeps a receipt h_i = H(ct_i). The server publishes BB, the list of 
 **Further leakage.**
 - **Invalid ballots.** With public masks the check values are public functions of small unknowns; the committee can brute-force an invalid ballot's content. Valid ballots always decrypt to 0 and leak nothing.
 - **Key recovery.** When a member is absent, the present members reconstruct the absent member's key share (OpenFHE `RecoverSharedKey`). That share is then exposed to whoever reconstructs it. **Use fresh keys for each consultation.**
-- **Shuffling** hides which distance belongs to which expert only if the server does not collude with the committee.
+- **Histogram.** Before v0.5 one squared-distance row per expert was decrypted; given the aggregate it determines that expert's level on every criterion, so shuffling only hid the expert's identity, not their full answer vector. v0.5 decrypts only the per-criterion level counts. These still reveal a unanimous or near-unanimous answer, and small panels reveal more than large ones.
 
 ## 7. Open gaps
 
@@ -132,7 +132,7 @@ Each expert keeps a receipt h_i = H(ct_i). The server publishes BB, the list of 
 - **Sketched:** ballot privacy, which requires noise flooding (G2) — **enabled from v0.4**.
 - **Open:** malformed ciphertexts (G1) and verifiable decryption (G3) are the most important remaining gaps.
 
-## 9. App layer (v0.5, branch `app-layer`) — what changes
+## 9. App layer (v0.5) — what changes
 
 The web app keeps the v0.4 protocol and adds four application-level changes. They are **not yet reviewed**.
 
@@ -172,6 +172,6 @@ Holder 1's key always does the "lead" partial decryption, whether used by holder
 
 | # | Gap | Effect | Path forward |
 |---|---|---|---|
-| G11 | Code delivery | Experts and holders trust the JavaScript and wasm the site serves. A malicious host could serve code that leaks answers or keys | Publish hashes of each release, use subresource integrity, allow self-hosting, and offer an offline holder tool |
+| G11 | Code delivery | Experts and holders trust the JavaScript and wasm the site serves. A malicious host could serve code that leaks answers or keys | Partly done: each `v*` tag attaches `SHA256SUMS` of `web/` to the GitHub release, and `scripts/release_manifest.py --verify URL` compares a live site with it; a strict CSP (`web/_headers`) blocks inline and third-party scripts. Still open: drop `'unsafe-eval'` (rebuild the wasm with `-sDYNAMIC_EXECUTION=0`), self-hosting guide, offline holder tool |
 | G12 | Link tokens | Anyone with a link acts in that role. Tokens stay in the URL fragment, which is never sent to the server | Short-lived tokens, optional sign-in |
 | G13 | Batched check reviewed only here | Theorem 1′ is new | Independent review |

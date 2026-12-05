@@ -19,7 +19,7 @@ database_id = "979ffa41-8e92-4096-aace-7877cee8551e"
 
 [vars]
 GH_REPO = "tudadada/fuzzy-delphi-fhe"
-GH_REF = "app-layer"
+GH_REF = "main"
 
 # Secrets (set with `wrangler secret put NAME`, never committed):
 #   ADMIN_KEY          creates surveys

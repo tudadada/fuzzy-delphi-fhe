@@ -21,13 +21,13 @@ Phương pháp **Delphi mờ** cho phép chuyên gia trả lời bằng thang ng
 | Vai | Việc |
 |---|---|
 | **Chuyên gia** | Đánh dấu 1 trong 5 mức cho từng tiêu chí. Phiếu được **mã hóa trên máy của họ** trước khi gửi. |
-| **Máy chủ** | Chỉ nhận bản mã. Kiểm tra phiếu hợp lệ, đổi phiếu thành số mờ, tính trung bình mờ, điểm giải mờ và độ lệch — **toàn bộ trên bản mã**. |
+| **Máy chủ** | Chỉ nhận bản mã. Kiểm tra phiếu hợp lệ, đổi phiếu thành số mờ, cộng thành histogram (bao nhiêu chuyên gia chọn mỗi mức của mỗi tiêu chí) — **toàn bộ trên bản mã**. Trung bình mờ, điểm giải mờ và tỷ lệ đồng thuận được tính chính xác từ histogram đã giải mã. |
 | **Hội đồng (3 người)** | Mỗi người giữ một mảnh khóa. **Chỉ cần 2 trên 3** là giải mã được kết quả (v0.2; v0.1 cần đủ cả 3). Một người tự giải mã chỉ thu được dữ liệu vô nghĩa. |
 | **Kiểm toán viên (bất kỳ ai)** | Tính lại phép gộp từ các bản mã đã công bố, rồi so với kết quả máy chủ công bố. |
 
 **Chống phiếu gian:** chuyên gia gửi phiếu dạng "chọn 1 trong 5 ô" (0/1). Trên bản mã, máy chủ kiểm tra (1) tổng các ô bằng 1 và (2) mỗi ô thỏa x(x−1) = 0. Kết quả được nhân với số ngẫu nhiên: phiếu hợp lệ giải mã ra 0, phiếu gian ra số ngẫu nhiên — hội đồng biết phiếu nào gian nhưng không biết nội dung. Vì máy chủ tự đổi ô sang số mờ, điều kiện a ≤ b ≤ c luôn được bảo đảm.
 
-Quy tắc Delphi mờ dùng theo Chen (2000) và Cheng & Lin (2002): đồng thuận khi khoảng cách d ≤ 0,2 với tỷ lệ ≥ 75% chuyên gia; giữ tiêu chí khi điểm giải mờ ≥ 0,5.
+Quy tắc Delphi mờ dùng theo Chen (2000) và Cheng & Lin (2002): đồng thuận khi khoảng cách d ≤ 0,2 với tỷ lệ ≥ 75% chuyên gia; giữ tiêu chí khi điểm giải mờ ≥ 0,5. Đây là giá trị mặc định: người tổ chức có thể đặt ba ngưỡng này cho từng khảo sát (mục Quy tắc quyết định ở trang Tổ chức, trường `rules` khi tạo khảo sát). Ngưỡng được cố định lúc tạo, công bố trong `results.json`, và `server/audit.py` tính lại theo đúng ngưỡng đó. CSDL D1 tạo trước khi có tính năng này cần chạy `worker/migrations/0001_survey_rules.sql` một lần.
 
 > ⚠️ **Thông báo bảo mật (v0.1–v0.2):** bước kiểm tra phiếu hợp lệ trong `03`, `04` và `05` **có lỗ hổng**. Nó cộng gộp x(x−1) của 5 mức trước khi che ngẫu nhiên, nên một phiếu không phải một-ô như (2, b, c, 0, 0) với b + c = −1 và bc = 2 (mod p) vẫn lọt qua. Khi thử, phiếu này làm trung bình mờ sai hơn 1.000 lần trên thang 0–1. **Đã sửa ở v0.3 (`07_public_validity.py`). Không dùng các phiên bản cũ.**
 
@@ -76,7 +76,7 @@ Các thay đổi theo góp ý đánh giá độc lập:
 
 1. **Giải mã ngưỡng 2 trên 3** thay cho 3 trên 3. Khi khởi tạo, mỗi thành viên chia mảnh khóa của mình cho những người còn lại theo phương pháp Shamir (OpenFHE `ShareKeys` / `RecoverSharedKey`). Nếu vắng một người, hai người còn lại khôi phục phần của người vắng rồi giải mã.
 2. **Kiểm chứng công khai, chống máy chủ gian lận.** Mỗi chuyên gia giữ một biên nhận (mã băm SHA-256 bản mã của mình). Máy chủ công bố toàn bộ phiếu lên một bảng tin. Vì phép gộp là tất định và không dùng bí mật nào, **bất kỳ ai cũng tính lại được** và so với kết quả máy chủ công bố. Cách này bắt được máy chủ **bỏ phiếu** (biên nhận của một chuyên gia không có trên bảng tin) hoặc **tính sai** (tính lại không khớp).
-3. **Xáo trộn độ lệch.** Máy chủ hoán vị ngẫu nhiên danh sách độ lệch của các chuyên gia trước khi giải mã. Hội đồng thấy được phân bố độ lệch nhưng không gắn được độ lệch nào với chuyên gia nào (với điều kiện máy chủ không thông đồng với hội đồng).
+3. **Xáo trộn độ lệch.** Máy chủ hoán vị ngẫu nhiên danh sách độ lệch của các chuyên gia trước khi giải mã. Hội đồng thấy được phân bố độ lệch nhưng không gắn được độ lệch nào với chuyên gia nào (với điều kiện máy chủ không thông đồng với hội đồng). **Thay bằng giải mã histogram từ v0.5:** mỗi hàng độ lệch thực chất chứa cả lá phiếu (suy ngược được câu trả lời), nên giờ hội đồng chỉ giải mã số người chọn mỗi mức ở mỗi tiêu chí, không giải mã giá trị riêng của chuyên gia nào.
 
 | Chuyên gia × Tiêu chí | Người vắng | Gửi đi | Tổng thời gian | Bắt phiếu gian | Chính xác | Kiểm toán khớp | Bắt bỏ phiếu | Bắt tính sai |
 |---|---|---|---|---|---|---|---|---|
@@ -146,7 +146,7 @@ Xem **[SECURITY.vi.md](SECURITY.vi.md)**: mô hình đe dọa, chứng minh bư�
 ## Giới hạn đã biết
 
 1. ~~Máy chủ bỏ phiếu hoặc tính sai thì không phát hiện được.~~ **Đã xử lý ở v0.2** bằng biên nhận và tính lại công khai; bước kiểm phiếu trở nên kiểm chứng công khai được ở **v0.3**.
-2. Hội đồng biết **phiếu nộp nào là phiếu gian**. ~~Hội đồng còn biết độ lệch của từng người~~: v0.2 đã xáo trộn độ lệch, nhưng chỉ có tác dụng khi máy chủ không thông đồng với hội đồng.
+2. Hội đồng biết **phiếu nộp nào là phiếu gian**. ~~Hội đồng còn biết độ lệch của từng người~~: từ v0.5 chỉ giải mã histogram các mức theo từng tiêu chí, nên câu trả lời không còn liên kết được giữa các tiêu chí hay giữa các vòng.
 3. ~~Chỉ có 3 trên 3.~~ **v0.2 hỗ trợ 2 trên 3.** Các cấu hình t-trên-n lớn hơn chưa được thử. Bất kỳ 2 thành viên nào thông đồng đều giải mã được phiếu riêng lẻ, đây là bản chất của ngưỡng 2 trên 3.
 4. Chưa bảo vệ trước việc chuyên gia gửi **bản mã được chế tạo sai cấu trúc** (không phải bản mã mã hóa đúng cách). Cần chứng minh không tiết lộ (zero-knowledge) rằng bản mã được tạo đúng, đây là việc còn bỏ ngỏ.
 5. Chi phí cao hơn nhiều so với chia sẻ bí mật (xem phần so sánh).

@@ -1,0 +1,11 @@
+# Security headers for every page and asset (Cloudflare static assets).
+# Scripts load only from this origin, never inline. 'unsafe-eval' is needed because the vendored OpenFHE build
+# (embind) creates functions with new Function(); rebuilding with -sDYNAMIC_EXECUTION=0 would let us drop it.
+# style attributes are used for layout, hence 'unsafe-inline' for styles only.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin

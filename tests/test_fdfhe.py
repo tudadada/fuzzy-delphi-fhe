@@ -57,10 +57,10 @@ def test_validity_and_audit(round_data):
 def test_aggregate_exact(round_data):
     com, cc, votes, cts, receipts = round_data
     good = list(range(2, E))
-    S, D2 = fdfhe.aggregate(cc, K, [cts[i] for i in good])
-    S_dec = np.stack([com.decrypt(s, K) for s in S])
-    D2_dec = np.stack([com.decrypt(d, K, present=(2, 3)) for d in D2])
-    res = fdfhe.summarize(S_dec, D2_dec, len(good))
+    H = fdfhe.tally(cc, [cts[i] for i in good])
+    H_dec = com.decrypt(H, LV * K, present=(2, 3))
+    assert np.array_equal(H_dec.reshape(LV, K), np.stack([(votes[good] == l).sum(0) for l in range(LV)]))
+    res = fdfhe.summarize(H_dec, K)
     Tp = TFN[votes[good]] / 4
     Mp = Tp.mean(0)                                          # (K, 3)
     dp = np.sqrt(((Tp - Mp) ** 2).mean(2))                   # (G, K)
@@ -68,6 +68,18 @@ def test_aggregate_exact(round_data):
         assert np.allclose(r["fuzzy_mean"], Mp[k], atol=1e-4)
         assert abs(r["score"] - Mp[k].mean()) < 1e-4
         assert abs(r["agree_share"] - (dp[:, k] <= 0.2 + 1e-12).mean()) < 1e-4
+
+
+def test_survey_rules():
+    # 6 experts on one criterion: levels 1,2,2,3,3,4 -> score 0.6111, 4 of 6 within the default distance
+    C = np.array([0, 1, 2, 2, 1]).reshape(LV, 1)
+    d = fdfhe.summarize(C.ravel(), 1)[0]
+    assert d["keep"] and not d["consensus"]
+    assert fdfhe.summarize(C.ravel(), 1, {"keep": 0.7})[0]["keep"] is False
+    assert fdfhe.summarize(C.ravel(), 1, {"share": 0.6})[0]["consensus"] is True
+    assert fdfhe.summarize(C.ravel(), 1, {"distance": 0.4})[0]["agree_share"] == 1.0
+    assert fdfhe.survey_rules(None) == fdfhe.DEFAULT_RULES
+    assert fdfhe.survey_rules({"keep": 0.6, "share": None})["share"] == fdfhe.DEFAULT_RULES["share"]
 
 
 def test_batched_validity(round_data):
