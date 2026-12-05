@@ -3,7 +3,7 @@
 // Expects web/fhe/cc.bin and web/vendor/openfhe/openfhe_pke.js to exist.
 const fs = require("fs");
 const path = require("path");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const assert = require("assert");
 const { client, sha256hex } = require("../web/assets/api.js");
 const Holder = require("../web/assets/holder.js");
@@ -52,12 +52,14 @@ async function main() {
   const cc = m.DeserializeCryptoContextFromBuffer(ccBytes, BIN);
   const pk = m.DeserializePublicKeyFromBuffer(await admin.get(sid, "keys/pk.bin"), BIN);
   const votes = Array.from({ length: E }, (_, e) => Array.from({ length: K }, (_, k) => (e * 7 + k * 3) % LV));
+  const receipts = [];
   for (let e = 0; e < E; e++) {
     const v = new Array(LV * K).fill(0);
     votes[e].forEach((l, k) => { v[l * K + k] = 1; });
     if (e === 0) v[4 * K + 1] = 2;                                    // invalid: weight 2
     const bytes = new Uint8Array(m.SerializeCiphertextToBuffer(cc.Encrypt(pk, cc.MakePackedPlaintext(m.MakeVectorInt64Clipped(v), 1, 0)), BIN));
-    await client(BASE, tokens.experts[e]).ballot(sid, bytes, await sha256hex(bytes));
+    receipts.push(await sha256hex(bytes));
+    await client(BASE, tokens.experts[e]).ballot(sid, bytes, receipts[e]);
   }
   log("ballots in:", (await admin.board(sid)).ballots.length);
   await client(BASE, tokens.organizer).setStatus(sid, "closed");
@@ -103,6 +105,14 @@ print("batch1 re-upload accepted")`], { env, stdio: "inherit" });
     const share = dist.filter((d) => d <= 0.2 + 1e-12).length / good.length;
     assert.ok(Math.abs(res.criteria[k].agree_share - share) < 1e-3, `criterion ${k} agree ${res.criteria[k].agree_share} vs ${share}`);
   }
+  // ---- independent audit from the public board; an expert checks their receipt
+  const audit = (...a) => spawnSync("python", [path.join(ROOT, "server", "audit.py"), sid, ...a], { env, encoding: "utf8" });
+  const ok = audit("--receipt", receipts[1].slice(0, 16));
+  log(ok.stdout.trim());
+  assert.strictEqual(ok.status, 0, ok.stderr);
+  const cheat = audit("--receipt", receipts[0]);
+  assert.strictEqual(cheat.status, 1, "the invalid ballot's receipt must not show as counted");
+  assert.match(cheat.stdout, /marked invalid/);
   log(`E2E OK in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 

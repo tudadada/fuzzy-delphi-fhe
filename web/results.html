@@ -26,6 +26,16 @@
     <p class="small muted" data-i18n="results.check.body"></p>
     <a class="btn" id="board" href="#" data-i18n="results.download"></a>
   </section>
+  <section class="card" id="rc" style="margin-top:16px" hidden>
+    <h3 data-i18n="results.receipt"></h3>
+    <p class="small muted" data-i18n="results.receipt.body"></p>
+    <form id="rc-form" style="display:flex;gap:8px;flex-wrap:wrap">
+      <input type="text" id="rc-in" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px;font-family:ui-monospace,Consolas,monospace"
+             data-i18n-attr="placeholder:results.receipt.ph">
+      <button type="submit" data-i18n="results.receipt.go"></button>
+    </form>
+    <p id="rc-out" class="note" hidden></p>
+  </section>
 </main>
 <script src="assets/layout.js"></script>
 <script src="assets/i18n.js"></script>
