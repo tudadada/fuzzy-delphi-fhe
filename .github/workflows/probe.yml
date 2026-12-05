@@ -2,7 +2,9 @@ name: probe
 on:
   workflow_dispatch:
   push:
-    branches: [app-layer]
+    branches: [main]
+    paths: ["probe/**", "fdfhe/**", "tests/**", ".github/workflows/probe.yml", ".github/scripts/**", "web/i18n/**", "scripts/**", "web/assets/keyvault.js"]
+  pull_request:
     paths: ["probe/**", "fdfhe/**", "tests/**", ".github/workflows/probe.yml", ".github/scripts/**", "web/i18n/**", "scripts/**", "web/assets/keyvault.js"]
 jobs:
   probe:

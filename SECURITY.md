@@ -132,7 +132,7 @@ Each expert keeps a receipt h_i = H(ct_i). The server publishes BB, the list of 
 - **Sketched:** ballot privacy, which requires noise flooding (G2) — **enabled from v0.4**.
 - **Open:** malformed ciphertexts (G1) and verifiable decryption (G3) are the most important remaining gaps.
 
-## 9. App layer (v0.5, branch `app-layer`) — what changes
+## 9. App layer (v0.5) — what changes
 
 The web app keeps the v0.4 protocol and adds four application-level changes. They are **not yet reviewed**.
 

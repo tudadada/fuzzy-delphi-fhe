@@ -132,7 +132,7 @@ Mỗi chuyên gia giữ biên nhận h_i = H(ct_i). Máy chủ công bố BB, da
 - **Đã phác thảo:** giữ kín phiếu, đòi hỏi phủ nhiễu (G2), **đã bật từ v0.4**.
 - **Còn mở:** bản mã chế tạo sai (G1) và giải mã kiểm chứng được (G3) là hai khoảng trống quan trọng nhất.
 
-## 9. Lớp ứng dụng (v0.5, nhánh `app-layer`) — những gì thay đổi
+## 9. Lớp ứng dụng (v0.5) — những gì thay đổi
 
 Ứng dụng web giữ nguyên giao thức v0.4 và thêm bốn thay đổi ở tầng ứng dụng. Các thay đổi này **chưa được thẩm định**.
 
