@@ -182,7 +182,7 @@ curl -L -o exploration/german.data https://raw.githubusercontent.com/selva86/dat
 ## Cài đặt và chạy
 
 ```bash
-pip install -r requirements.txt          # app, thư viện fdfhe và test (Python 3.12 cho OpenFHE)
+pip install -r requirements.txt          # app, thư viện fdfhe và test; wheel OpenFHE: Ubuntu 24.04 + Python 3.12 hoặc 22.04 + 3.10
 pip install -r requirements-exploration.txt   # thêm các thử nghiệm TenSEAL/pandas/scikit-learn
 pip install -e .                          # tuỳ chọn: import fdfhe từ bất kỳ đâu
 python delphi/09_hardened.py              # phiên bản hiện tại (v0.4)

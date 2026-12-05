@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Encrypted Fuzzy Delphi: BFV one-hot ballots, public validity checks and 2-of-3 threshold decryption"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.10"   # in practice Ubuntu 22.04 + 3.10 or Ubuntu 24.04 + 3.12, see requirements.txt
 dependencies = ["openfhe>=1.6.1,<1.7", "numpy>=1.26,<3"]
 
 [project.optional-dependencies]

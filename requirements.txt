@@ -1,6 +1,8 @@
 # App, library and tests (Python 3.12). round.py and audit.py must load the same serialized
 # ciphertexts as the browser build, so keep OpenFHE on the tested 1.6.x line
-# (the wheel suffix, e.g. .22.4 / .24.4, only names the Ubuntu build).
+# The PyPI wheels are tagged py3-none-any but hold a native module built for one Ubuntu release and its
+# system Python: .22.4 = Ubuntu 22.04 + Python 3.10, .24.4 = Ubuntu 24.04 + Python 3.12 (CI). pip installs
+# them anywhere, yet `import openfhe` fails on other pairs; use one of these, or build OpenFHE from source.
 openfhe>=1.6.1,<1.7
 numpy>=1.26,<3
 pytest>=8
