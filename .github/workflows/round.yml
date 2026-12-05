@@ -37,7 +37,7 @@ jobs:
       - name: Run pending steps
         if: steps.jobs.outputs.list != '[]'
         run: |
-          pip install -q openfhe numpy
+          pip install -q -r requirements.txt
           echo '${{ steps.jobs.outputs.list }}' | python -c "import sys,json;[print(j['survey'],j['phase']) for j in json.load(sys.stdin)]" |
           while read sid phase; do
             echo "::group::$sid $phase"

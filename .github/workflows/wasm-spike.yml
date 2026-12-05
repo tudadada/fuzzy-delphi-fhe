@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
+    paths: ["requirements.txt", "pyproject.toml", "spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
   pull_request:
-    paths: ["spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
+    paths: ["requirements.txt", "pyproject.toml", "spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
 permissions:
   contents: write
 env:
@@ -47,7 +47,7 @@ jobs:
       - name: Build openfhe-wasm with fdfhe bindings
         if: steps.bind.outputs.cache-hit != 'true'
         run: OFHE_PREFIX=$HOME/ofhe-wasm bash .github/scripts/notice.sh wasm-build bash wasm/build.sh
-      - run: pip install openfhe numpy
+      - run: pip install -r requirements.txt
       - name: Vendor wasm lib and crypto context into web/
         run: |
           mkdir -p web/vendor/openfhe web/fhe
