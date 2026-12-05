@@ -201,10 +201,16 @@ def _fuse_batch(sid, cc, r, b, items, K):
 
 def _publish(sid, s, listing, vals, invalid, opened_by):
     K = listing["K"]
-    H = next(vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "tally")
+    H = next((vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "tally"), None)
+    if H is None:   # batch uploaded before the tally format: S rows + one D2 row per expert
+        S = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "S"])
+        D2 = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "D2"])
+        criteria = fdfhe.results.summarize_distances(S, D2, D2.shape[0])
+    else:
+        criteria = fdfhe.summarize(H, K)
     res = {"survey": sid, "round": s["round"], "opened_by": opened_by, "voted": len(listing["receipts"]) + len(listing["dropped"]),
            "invalid": invalid + len(listing["dropped"]), "board_url": f"/api/s/{sid}/board?round={s['round']}",
-           "criteria": fdfhe.summarize(H, K)}
+           "criteria": criteria}
     put_file(sid, f"rounds/{s['round']}/results.json", json.dumps(res, ensure_ascii=False, indent=1).encode())
     set_status(sid, "published")
     print("published", json.dumps(res)[:500])
