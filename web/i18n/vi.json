@@ -83,7 +83,7 @@
   "results.receipt.ok": "Phiếu của bạn có trên bảng và đã được tính vào kết quả này.",
   "results.receipt.invalid": "Phiếu của bạn có trên bảng nhưng không qua bước kiểm tra hợp lệ nên không được tính.",
   "results.receipt.dropped": "Phiếu của bạn có trên bảng nhưng không đọc được nên không được tính.",
-  "results.receipt.late": "Phiếu của bạn upload xong sau khi đã đóng bỏ phiếu nên không được tính.",
+  "results.receipt.late": "Phiếu của bạn có trên bảng nhưng bị bỏ sót khi tính. Hãy báo người tổ chức và giữ lại biên nhận.",
   "results.receipt.error": "Không kết nối được tới bảng. Hãy thử lại sau giây lát.",
   "results.empty": "Kết quả chưa được mở. Kết quả sẽ hiện ở đây khi 2 trong 3 người giữ chìa mở.",
   "how.title": "Quyền riêng tư của bạn được bảo vệ thế nào",

@@ -83,7 +83,7 @@
   "results.receipt.ok": "Your ballot is on the board and was counted in these results.",
   "results.receipt.invalid": "Your ballot is on the board, but it failed the validity check and was not counted.",
   "results.receipt.dropped": "Your ballot is on the board, but it could not be read and was not counted.",
-  "results.receipt.late": "Your ballot finished uploading after voting closed, so it was not counted.",
+  "results.receipt.late": "Your ballot is on the board but was left out of the count. Tell the organizer and keep your receipt.",
   "results.receipt.error": "Couldn't reach the board. Try again in a moment.",
   "results.empty": "Results aren't open yet. They appear here once 2 of 3 key holders open them.",
   "how.title": "How your privacy is protected",
