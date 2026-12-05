@@ -6,6 +6,10 @@
 """
 import argparse, hashlib, os, sys, urllib.request
 
+# Look like a browser: a host that recognised the checker could serve it the release and voters something else.
+# It can still tell checks apart by network or timing, so also compare from a voter's own connection.
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
 SKIP = {"_headers"}   # served as HTTP headers, not as a file
 
@@ -29,7 +33,7 @@ def read_sums(path):
 def verify(base, sums):
     bad = 0
     for rel, want in sums.items():
-        req = urllib.request.Request(f"{base.rstrip('/')}/{rel}", headers={"user-agent": "private-delphi-verify"})
+        req = urllib.request.Request(f"{base.rstrip('/')}/{rel}", headers={"user-agent": BROWSER_UA})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 got = hashlib.sha256(r.read()).hexdigest()
