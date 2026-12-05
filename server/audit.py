@@ -45,9 +45,10 @@ def _same_batch(a, sid, r, b, listing, items):
     for n, ((ct, info), it) in enumerate(zip(items, listing["items"])):
         h = hashlib.sha256(openfhe.Serialize(ct, BINARY)).hexdigest()
         on_board = hashlib.sha256(R.get_file(sid, f"rounds/{r}/server/batch{b}/{it['name']}")).hexdigest()
-        if h != it["sha256"] or on_board != it["sha256"] or info["kind"] != it["kind"]:
+        labels = {k: v for k, v in it.items() if k not in ("name", "sha256")}
+        if h != it["sha256"] or on_board != it["sha256"] or labels != info:
             bad.append(n)
-    a.check(not bad, f"batch{b}: recomputed ciphertexts match the board", f"items {bad}")
+    a.check(not bad, f"batch{b}: recomputed ciphertexts and their labels match the board", f"items {bad}")
 
 
 def audit(sid, r=None, receipt=None):
@@ -84,7 +85,7 @@ def audit(sid, r=None, receipt=None):
     a.check(seed.hex() == l1["seed"], "validity masks come from the locked board (seed)")
 
     # 2. batch1: combined checks + tally of every ballot
-    items = [(c, {"kind": "combined"}) for c in combined_checks(cc, K, ballots, seed)]
+    items = [(c, {"kind": "combined", "rep": rep}) for rep, c in enumerate(combined_checks(cc, K, ballots, seed))]
     items += R.aggregate_items(cc, K, ballots, list(range(len(ballots))))
     _same_batch(a, sid, r, 1, l1, items)
     vals = R._fuse_batch(sid, cc, r, 1, l1["items"], K)
@@ -97,7 +98,8 @@ def audit(sid, r=None, receipt=None):
         if not a.check(l2 is not None and l3 is not None, "a check fired, so batch2 and batch3 are on the board"):
             return a
         checks = per_ballot_checks(cc, K, ballots, seed)
-        _same_batch(a, sid, r, 2, l2, [(checks[i][rep], {"kind": "check"}) for i in range(len(ballots)) for rep in range(REPS)])
+        _same_batch(a, sid, r, 2, l2, [(checks[i][rep], {"kind": "check", "ballot": i, "rep": rep})
+                                       for i in range(len(ballots)) for rep in range(REPS)])
         v2 = R._fuse_batch(sid, cc, r, 2, l2["items"], K)
         if not a.check(v2 is not None, "batch2: partial decryptions are on the board"):
             return a
