@@ -175,6 +175,7 @@
   "kh.status.published": "Đã công bố kết quả",
   "vote.err.link": "Link mời này không hợp lệ. Hãy xin người tổ chức link mới.",
   "vote.err.notopen": "Hiện chưa mở bỏ phiếu.",
+  "vote.err.nokey": "Khoá của khảo sát chưa sẵn sàng nên chưa có gì được gửi. Hãy tải lại trang sau vài phút.",
   "vote.err.used": "Lời mời này đã được dùng trong vòng này.",
   "vote.loading": "Đang chuẩn bị ổ khoá trên máy của bạn…",
   "results.pending": "Kết quả vòng này chưa được công bố."

@@ -129,6 +129,14 @@ async function createSurvey(req, env) {
   return json({ id, tokens });
 }
 
+const SURVEY_KEYS = ["keys/pk.bin", "keys/evalmult.bin", "keys/evalrot.bin"];
+async function keysReady(env, sid) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM files WHERE survey = ? AND done = parts AND path IN (${SURVEY_KEYS.map(() => "?").join(", ")})`)
+    .bind(sid, ...SURVEY_KEYS).first();
+  return row.n === SURVEY_KEYS.length;
+}
+
 const NEXT = { ceremony: ["open"], open: ["closed"], closed: ["opening", "open"], opening: ["published"], published: ["open"] };
 
 async function setStatus(req, env, s) {
@@ -136,6 +144,9 @@ async function setStatus(req, env, s) {
   if (!actor || !["organizer", "action"].includes(actor.role)) return err(403, "not allowed");
   const { status } = await req.json().catch(() => ({}));
   if (!(NEXT[s.status] || []).includes(status)) return err(409, `can't go from ${s.status} to ${status}`);
+  if (status === "open" && s.status === "ceremony" && !(await keysReady(env, s.id))) {
+    return err(409, "the key ceremony isn't finished: keys/pk.bin, evalmult.bin and evalrot.bin must be on the board");
+  }
   if (status === "open" && s.status === "published") {
     await env.DB.prepare("UPDATE surveys SET status = 'open', round = round + 1 WHERE id = ?").bind(s.id).run();
   } else {
