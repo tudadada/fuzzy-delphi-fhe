@@ -24,6 +24,15 @@
         <textarea id="criteria" rows="7" data-i18n-attr="placeholder:org.criteria.placeholder"></textarea>
         <small class="muted" data-i18n="org.criteria.help"></small></label>
       <label style="max-width:240px"><span data-i18n="org.experts"></span><input id="experts" type="number" min="1" max="500" value="10"></label>
+      <details>
+        <summary data-i18n="org.rules"></summary>
+        <p class="small muted" data-i18n="org.rules.help"></p>
+        <div class="grid">
+          <label><span data-i18n="org.rules.keep"></span><input id="r-keep" type="number" min="0.05" max="0.95" step="any" value="0.5"></label>
+          <label><span data-i18n="org.rules.distance"></span><input id="r-distance" type="number" min="0.05" max="0.5" step="any" value="0.2"></label>
+          <label><span data-i18n="org.rules.share"></span><input id="r-share" type="number" min="50" max="100" step="any" value="75"></label>
+        </div>
+      </details>
       <p class="err" id="err" role="alert"></p>
       <button type="submit" class="primary" id="go" data-i18n="org.create"></button>
     </form>

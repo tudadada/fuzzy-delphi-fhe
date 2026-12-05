@@ -40,9 +40,13 @@
     const experts = parseInt($("experts").value, 10);
     if (!criteria.length) { $("err").textContent = t("org.err.criteria"); return; }
     if (!(experts >= 1)) { $("err").textContent = t("org.err.experts"); return; }
+    // a typo must not fall back to the default silently: the rules can't be changed after creation
+    if (["r-keep", "r-distance", "r-share"].some((id) => !$(id).checkValidity())) { $("err").textContent = t("org.err.rules"); return; }
     $("go").disabled = true; $("go").textContent = t("org.creating");
     try {
-      created = await api.createSurvey({ admin_key: $("admin").value, title: { en: $("t-en").value, vi: $("t-vi").value || $("t-en").value }, criteria, experts });
+      const rules = { keep: $("r-keep").value, distance: $("r-distance").value,
+        share: $("r-share").value === "" ? "" : Number($("r-share").value) / 100 };
+      created = await api.createSurvey({ admin_key: $("admin").value, title: { en: $("t-en").value, vi: $("t-vi").value || $("t-en").value }, criteria, experts, rules });
       $("create").hidden = true; $("links").hidden = false;
       renderLinks();
     } catch (err) {
