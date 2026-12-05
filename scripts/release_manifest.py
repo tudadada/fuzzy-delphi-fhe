@@ -31,6 +31,9 @@ def read_sums(path):
 
 
 def verify(base, sums):
+    if not any(rel.endswith(".html") for rel in sums):
+        print("manifest lists no pages; nothing would be checked")
+        return 1
     bad = 0
     for rel, want in sums.items():
         req = urllib.request.Request(f"{base.rstrip('/')}/{rel}", headers={"user-agent": BROWSER_UA})
