@@ -64,6 +64,19 @@ async function main() {
 
   // ---- process; holder 2 is absent: 3 forwards its share of 2's key to 1, 1 decrypts as 2
   py("process", sid);
+  // a crashed run that is restarted recomputes batch1 byte-for-byte, so the write-once board accepts it
+  execFileSync("python", ["-c", `
+import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "server"))})
+import round as R, fdfhe
+from fdfhe.batch import combined_checks
+s = R.get_json("/api/s/${sid}"); cc, _ = R.load_context("${sid}")
+ballots, receipts, dropped = R.load_ballots("${sid}", s, cc)
+seed = fdfhe.board_seed(receipts)
+items = [(c, {"kind": "combined", "rep": rep}) for rep, c in enumerate(combined_checks(cc, s["k"], ballots, seed))]
+items += R.aggregate_items(cc, s["k"], ballots, list(range(len(ballots))), seed.hex())
+R.upload_batch("${sid}", s["round"], 1, items, {"receipts": receipts, "dropped": dropped, "seed": seed.hex(),
+               "included": list(range(len(ballots))), "K": s["k"]})
+print("batch1 re-upload accepted")`], { env, stdio: "inherit" });
   for (let step = 0; step < 4; step++) {
     const s = await admin.survey(sid);
     if (s.status === "published") break;

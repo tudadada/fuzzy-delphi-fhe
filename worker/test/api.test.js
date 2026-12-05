@@ -91,6 +91,33 @@ test("action writes keys/; experts vote only while open, once per round", async 
   assert.ok(back.equals(ballot));
 });
 
+// Starts a ballot upload, sends half of the body, then drops the connection.
+function abortedBallot(token, receipt, size) {
+  return new Promise((done) => {
+    const http = require("node:http");
+    const u = new URL(`${BASE}/api/s/${S}/ballot?receipt=${receipt}`);
+    const rq = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: "POST",
+      headers: { ...auth(token), "content-length": size } });
+    rq.on("error", () => done());
+    rq.on("response", (r) => { r.resume(); done(); });
+    rq.write(crypto.randomBytes(size / 2), () => setTimeout(() => { rq.destroy(); done(); }, 300));
+  });
+}
+
+test("an interrupted ballot upload stays off the board and the invite can vote again", async () => {
+  await abortedBallot(T.experts[2], hex(Buffer.from("never finished")), 200000);
+  await new Promise((ok) => setTimeout(ok, 500));
+  let board = await (await api(`/api/s/${S}/board`)).json();
+  assert.strictEqual(board.ballots.length, 1);
+  const ballot = crypto.randomBytes(3000);
+  const r = await api(`/api/s/${S}/ballot?receipt=${hex(ballot)}`, { method: "POST", headers: auth(T.experts[2]), body: ballot });
+  assert.strictEqual(r.status, 200);
+  board = await (await api(`/api/s/${S}/board`)).json();
+  assert.deepStrictEqual(board.ballots.length, 2);
+  const again = await api(`/api/s/${S}/ballot?receipt=${hex(ballot)}`, { method: "POST", headers: auth(T.experts[2]), body: ballot });
+  assert.strictEqual(again.status, 409);                     // a completed ballot can't be replaced
+});
+
 test("closing stops voting", async () => {
   let r = await api(`/api/s/${S}/status`, { method: "POST", headers: auth(T.organizer), body: JSON.stringify({ status: "closed" }) });
   assert.strictEqual(r.status, 200);

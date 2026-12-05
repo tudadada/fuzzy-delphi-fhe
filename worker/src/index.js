@@ -84,7 +84,13 @@ async function putPart(env, sid, path, idx, parts, body, size) {
   } catch (_) {
     return err(409, "this file is already on the board and can't be replaced");
   }
-  await env.FILES.put(kvKey(sid, path, idx), body);
+  try {
+    await env.FILES.put(kvKey(sid, path, idx), body);
+  } catch (_) {
+    // the upload broke off (dropped connection, aborted stream): free the part so it can be sent again
+    await env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ? AND idx = ?").bind(sid, path, idx).run();
+    return err(502, "upload interrupted; send this part again");
+  }
   await env.DB.prepare(
     "UPDATE files SET done = (SELECT COUNT(*) FROM file_parts WHERE survey = ?1 AND path = ?2), " +
     "size = (SELECT COALESCE(SUM(size),0) FROM file_parts WHERE survey = ?1 AND path = ?2) WHERE survey = ?1 AND path = ?2")
@@ -98,10 +104,14 @@ async function getSurvey(env, sid) {
   return { ...s, title: JSON.parse(s.title), criteria: JSON.parse(s.criteria) };
 }
 
+// A ballot is on the board only once its file is complete; an interrupted upload never appears.
+const BALLOT_DONE = "JOIN files f ON f.survey = b.survey AND f.done = f.parts AND " +
+  "f.path = 'rounds/' || b.round || '/ballots/' || b.receipt || '.bin'";
+
 async function surveyView(env, s) {
   const files = await env.DB.prepare("SELECT path, parts, done, size FROM files WHERE survey = ? AND done = parts")
     .bind(s.id).all();
-  const ballots = await env.DB.prepare("SELECT COUNT(*) AS n FROM ballots WHERE survey = ? AND round = ?")
+  const ballots = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ballots b ${BALLOT_DONE} WHERE b.survey = ? AND b.round = ?`)
     .bind(s.id, s.round).first();
   return { id: s.id, title: s.title, criteria: s.criteria, k: s.k, round: s.round, status: s.status,
     ballots: ballots.n, files: files.results };
@@ -175,7 +185,21 @@ async function submitBallot(req, env, s) {
     await env.DB.prepare("INSERT INTO ballots (survey, round, token, receipt, created) VALUES (?, ?, ?, ?, ?)")
       .bind(s.id, s.round, actor.hash, receipt, Date.now()).run();
   } catch (_) {
-    return err(409, "this invitation has already voted in this round");
+    // One ballot per invite per round, unless the earlier upload never completed: then replace it.
+    const prev = await env.DB.prepare("SELECT receipt FROM ballots WHERE survey = ? AND round = ? AND token = ?")
+      .bind(s.id, s.round, actor.hash).first();
+    if (!prev) return err(409, "this invitation has already voted in this round");
+    const old = `rounds/${s.round}/ballots/${prev.receipt}.bin`;
+    // Each statement re-checks completeness, so an upload finishing meanwhile is never deleted.
+    const [moved] = await env.DB.batch([
+      env.DB.prepare("UPDATE ballots SET receipt = ?, created = ? WHERE survey = ? AND round = ? AND token = ? AND receipt = ? " +
+        "AND NOT EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done = parts)")
+        .bind(receipt, Date.now(), s.id, s.round, actor.hash, prev.receipt, s.id, old),
+      env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ? " +
+        "AND EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done < parts)").bind(s.id, old, s.id, old),
+      env.DB.prepare("DELETE FROM files WHERE survey = ? AND path = ? AND done < parts").bind(s.id, old),
+    ]);
+    if (!moved.meta.changes) return err(409, "this invitation has already voted in this round");
   }
   // The receipt is the client's SHA-256 of the bytes; the round workflow re-hashes and drops mismatches.
   return putPart(env, s.id, `rounds/${s.round}/ballots/${receipt}.bin`, 0, 1, req.body, size);
@@ -231,7 +255,8 @@ export default {
       }
       if (rest[0] === "board" && req.method === "GET") {
         const round = parseInt(url.searchParams.get("round") || s.round, 10);
-        const rows = await env.DB.prepare("SELECT receipt, created FROM ballots WHERE survey = ? AND round = ? ORDER BY created, receipt")
+        const rows = await env.DB.prepare(
+          `SELECT b.receipt, b.created FROM ballots b ${BALLOT_DONE} WHERE b.survey = ? AND b.round = ? ORDER BY b.created, b.receipt`)
           .bind(s.id, round).all();
         return json({ survey: s.id, round, status: s.status, ballots: rows.results });
       }

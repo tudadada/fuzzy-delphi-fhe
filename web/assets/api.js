@@ -70,11 +70,15 @@
         if (typeof data === "string") data = new TextEncoder().encode(data);
         const parts = Math.max(1, Math.ceil(data.length / PART));
         for (let i = 0; i < parts; i++) {
-          try {
-            await req("PUT", `/api/s/${sid}/f/${path}?parts=${parts}&part=${i}`, data.subarray(i * PART, (i + 1) * PART),
-              { "content-type": "application/octet-stream" });
-          } catch (e) {
-            if (e.status !== 409) throw e;          // already uploaded (retry after a dropped connection)
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await req("PUT", `/api/s/${sid}/f/${path}?parts=${parts}&part=${i}`, data.subarray(i * PART, (i + 1) * PART),
+                { "content-type": "application/octet-stream" });
+              break;
+            } catch (e) {
+              if (e.status === 409) break;            // already uploaded (retry after a dropped connection)
+              if (e.status !== 502 || attempt >= 3) throw e;   // 502: the server freed a broken-off part
+            }
           }
           if (onProgress) onProgress(Math.min((i + 1) * PART, data.length), data.length);
         }
