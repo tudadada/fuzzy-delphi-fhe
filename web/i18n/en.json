@@ -117,6 +117,7 @@
   "org.creating": "Creating…",
   "org.err.criteria": "Add at least one criterion.",
   "org.err.experts": "Invite at least 1 expert.",
+  "org.err.rules": "Check the decision rules: keep 0.05–0.95, distance 0.05–0.5, share 50–100%.",
   "org.err.create": "The survey couldn't be created: {msg}",
   "org.links.title": "Your links",
   "org.links.warn": "Save these links now. They can't be shown again, and anyone with a link can act in that role.",

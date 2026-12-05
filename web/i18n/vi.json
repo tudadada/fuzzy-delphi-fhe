@@ -117,6 +117,7 @@
   "org.creating": "Đang tạo…",
   "org.err.criteria": "Hãy thêm ít nhất một tiêu chí.",
   "org.err.experts": "Hãy mời ít nhất 1 chuyên gia.",
+  "org.err.rules": "Kiểm tra quy tắc quyết định: ngưỡng giữ 0,05–0,95, khoảng cách 0,05–0,5, tỷ lệ 50–100%.",
   "org.err.create": "Chưa tạo được khảo sát: {msg}",
   "org.links.title": "Các đường link của bạn",
   "org.links.warn": "Hãy lưu các link này ngay. Chúng không hiện lại được nữa, và ai có link sẽ hành động được với vai trò đó.",

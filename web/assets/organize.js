@@ -40,6 +40,8 @@
     const experts = parseInt($("experts").value, 10);
     if (!criteria.length) { $("err").textContent = t("org.err.criteria"); return; }
     if (!(experts >= 1)) { $("err").textContent = t("org.err.experts"); return; }
+    // a typo must not fall back to the default silently: the rules can't be changed after creation
+    if (["r-keep", "r-distance", "r-share"].some((id) => !$(id).checkValidity())) { $("err").textContent = t("org.err.rules"); return; }
     $("go").disabled = true; $("go").textContent = t("org.creating");
     try {
       const rules = { keep: $("r-keep").value, distance: $("r-distance").value,
