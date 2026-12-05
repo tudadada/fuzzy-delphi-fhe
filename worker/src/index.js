@@ -177,15 +177,18 @@ async function submitBallot(req, env, s) {
     // One ballot per invite per round, unless the earlier upload never completed: then replace it.
     const prev = await env.DB.prepare("SELECT receipt FROM ballots WHERE survey = ? AND round = ? AND token = ?")
       .bind(s.id, s.round, actor.hash).first();
-    const old = prev && `rounds/${s.round}/ballots/${prev.receipt}.bin`;
-    const f = old && await env.DB.prepare("SELECT parts, done FROM files WHERE survey = ? AND path = ?").bind(s.id, old).first();
-    if (!prev || (f && f.done === f.parts)) return err(409, "this invitation has already voted in this round");
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ?").bind(s.id, old),
-      env.DB.prepare("DELETE FROM files WHERE survey = ? AND path = ?").bind(s.id, old),
-      env.DB.prepare("UPDATE ballots SET receipt = ?, created = ? WHERE survey = ? AND round = ? AND token = ?")
-        .bind(receipt, Date.now(), s.id, s.round, actor.hash),
+    if (!prev) return err(409, "this invitation has already voted in this round");
+    const old = `rounds/${s.round}/ballots/${prev.receipt}.bin`;
+    // Each statement re-checks completeness, so an upload finishing meanwhile is never deleted.
+    const [moved] = await env.DB.batch([
+      env.DB.prepare("UPDATE ballots SET receipt = ?, created = ? WHERE survey = ? AND round = ? AND token = ? AND receipt = ? " +
+        "AND NOT EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done = parts)")
+        .bind(receipt, Date.now(), s.id, s.round, actor.hash, prev.receipt, s.id, old),
+      env.DB.prepare("DELETE FROM file_parts WHERE survey = ? AND path = ? " +
+        "AND EXISTS (SELECT 1 FROM files WHERE survey = ? AND path = ? AND done < parts)").bind(s.id, old, s.id, old),
+      env.DB.prepare("DELETE FROM files WHERE survey = ? AND path = ? AND done < parts").bind(s.id, old),
     ]);
+    if (!moved.meta.changes) return err(409, "this invitation has already voted in this round");
   }
   // The receipt is the client's SHA-256 of the bytes; the round workflow re-hashes and drops mismatches.
   return putPart(env, s.id, `rounds/${s.round}/ballots/${receipt}.bin`, 0, 1, req.body, size);
