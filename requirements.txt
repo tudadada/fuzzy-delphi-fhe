@@ -1,5 +1,6 @@
-openfhe
-tenseal
-numpy
-pandas
-scikit-learn
+# App, library and tests (Python 3.12). round.py and audit.py must load the same serialized
+# ciphertexts as the browser build, so keep OpenFHE on the tested 1.6.x line
+# (the wheel suffix, e.g. .22.4 / .24.4, only names the Ubuntu build).
+openfhe>=1.6.1,<1.7
+numpy>=1.26,<3
+pytest>=8

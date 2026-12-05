@@ -45,7 +45,7 @@ jobs:
       - name: Build openfhe-wasm with fdfhe bindings
         if: steps.bind.outputs.cache-hit != 'true'
         run: OFHE_PREFIX=$HOME/ofhe-wasm bash .github/scripts/notice.sh wasm-build bash wasm/build.sh
-      - run: pip install openfhe numpy
+      - run: pip install -r requirements.txt
       - name: Vendor wasm lib and crypto context into web/
         run: |
           mkdir -p web/vendor/openfhe web/fhe
