@@ -70,6 +70,18 @@ def test_aggregate_exact(round_data):
         assert abs(r["agree_share"] - (dp[:, k] <= 0.2 + 1e-12).mean()) < 1e-4
 
 
+def test_survey_rules():
+    # 6 experts on one criterion: levels 1,2,2,3,3,4 -> score 0.6111, 4 of 6 within the default distance
+    C = np.array([0, 1, 2, 2, 1]).reshape(LV, 1)
+    d = fdfhe.summarize(C.ravel(), 1)[0]
+    assert d["keep"] and not d["consensus"]
+    assert fdfhe.summarize(C.ravel(), 1, {"keep": 0.7})[0]["keep"] is False
+    assert fdfhe.summarize(C.ravel(), 1, {"share": 0.6})[0]["consensus"] is True
+    assert fdfhe.summarize(C.ravel(), 1, {"distance": 0.4})[0]["agree_share"] == 1.0
+    assert fdfhe.survey_rules(None) == fdfhe.DEFAULT_RULES
+    assert fdfhe.survey_rules({"keep": 0.6, "share": None})["share"] == fdfhe.DEFAULT_RULES["share"]
+
+
 def test_batched_validity(round_data):
     from fdfhe.batch import combined_checks
     com, cc, votes, cts, receipts = round_data

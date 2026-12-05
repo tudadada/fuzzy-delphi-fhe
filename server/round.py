@@ -205,12 +205,12 @@ def _publish(sid, s, listing, vals, invalid, opened_by):
     if H is None:   # batch uploaded before the tally format: S rows + one D2 row per expert
         S = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "S"])
         D2 = np.stack([vals[i] for i, it in enumerate(listing["items"]) if it["kind"] == "D2"])
-        criteria = fdfhe.results.summarize_distances(S, D2, D2.shape[0])
+        criteria = fdfhe.results.summarize_distances(S, D2, D2.shape[0], s.get("rules"))
     else:
-        criteria = fdfhe.summarize(H, K)
+        criteria = fdfhe.summarize(H, K, s.get("rules"))
     res = {"survey": sid, "round": s["round"], "opened_by": opened_by, "voted": len(listing["receipts"]) + len(listing["dropped"]),
            "invalid": invalid + len(listing["dropped"]), "board_url": f"/api/s/{sid}/board?round={s['round']}",
-           "criteria": criteria}
+           "rules": fdfhe.survey_rules(s.get("rules")), "criteria": criteria}
     put_file(sid, f"rounds/{s['round']}/results.json", json.dumps(res, ensure_ascii=False, indent=1).encode())
     set_status(sid, "published")
     print("published", json.dumps(res)[:500])

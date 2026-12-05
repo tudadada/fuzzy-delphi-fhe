@@ -28,6 +28,18 @@ test("admin creates a survey; wrong key refused", async () => {
   const v = await (await api(`/api/s/${S}`)).json();
   assert.strictEqual(v.status, "ceremony");
   assert.strictEqual(v.k, 2);
+  assert.deepStrictEqual(v.rules, { keep: 0.5, distance: 0.2, share: 0.75 });
+});
+
+test("organizer sets the decision rules at creation; out-of-range rules refused", async () => {
+  const make = (rules) => api("/api/surveys", { method: "POST",
+    body: JSON.stringify({ admin_key: ADMIN, criteria: [{ en: "A" }], experts: 1, rules }) });
+  for (const rules of [{ keep: 1.2 }, { share: 0.3 }, { distance: "x" }, { weight: 1 }, "0.5"])
+    assert.strictEqual((await make(rules)).status, 400, JSON.stringify(rules));
+  const r = await make({ keep: 0.7, share: "0.8", distance: "" });
+  assert.strictEqual(r.status, 200);
+  const v = await (await api(`/api/s/${(await r.json()).id}`)).json();
+  assert.deepStrictEqual(v.rules, { keep: 0.7, distance: 0.2, share: 0.8 });
 });
 
 test("whoami identifies roles", async () => {

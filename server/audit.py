@@ -117,7 +117,9 @@ def audit(sid, r=None, receipt=None):
     # 4. results.json from the fused tally
     lst, v = final
     H = next(v[i] for i, it in enumerate(lst["items"]) if it["kind"] == "tally")
-    a.check(res["criteria"] == fdfhe.summarize(H, K), "results.json criteria = summary of the decrypted tally")
+    rules = fdfhe.survey_rules(s.get("rules"))
+    a.check(res.get("rules", rules) == rules, "results.json uses the survey's decision rules", f"{res.get('rules')} vs {rules}")
+    a.check(res["criteria"] == fdfhe.summarize(H, K, rules), "results.json criteria = summary of the decrypted tally")
     a.check(res["voted"] == len(used) + len(dropped) and res["invalid"] == len(invalid) + len(dropped),
             f"results.json counts: voted {res['voted']}, invalid {res['invalid']}")
 

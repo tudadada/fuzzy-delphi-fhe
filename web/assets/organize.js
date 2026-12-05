@@ -42,7 +42,9 @@
     if (!(experts >= 1)) { $("err").textContent = t("org.err.experts"); return; }
     $("go").disabled = true; $("go").textContent = t("org.creating");
     try {
-      created = await api.createSurvey({ admin_key: $("admin").value, title: { en: $("t-en").value, vi: $("t-vi").value || $("t-en").value }, criteria, experts });
+      const rules = { keep: $("r-keep").value, distance: $("r-distance").value,
+        share: $("r-share").value === "" ? "" : Number($("r-share").value) / 100 };
+      created = await api.createSurvey({ admin_key: $("admin").value, title: { en: $("t-en").value, vi: $("t-vi").value || $("t-en").value }, criteria, experts, rules });
       $("create").hidden = true; $("links").hidden = false;
       renderLinks();
     } catch (err) {

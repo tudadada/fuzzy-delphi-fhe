@@ -98,10 +98,29 @@ async function putPart(env, sid, path, idx, parts, body, size) {
   return json({ ok: true, path, idx });
 }
 
+// Fuzzy Delphi decision rules (same defaults as fdfhe/params.py), each with its allowed range
+const DEFAULT_RULES = { keep: 0.5, distance: 0.2, share: 0.75 };
+const RULE_RANGE = { keep: [0.05, 0.95], distance: [0.05, 0.5], share: [0.5, 1] };
+
+function parseRules(input) {
+  if (input == null) return {};
+  if (typeof input !== "object") return null;
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!(k in RULE_RANGE)) return null;
+    if (v == null || v === "") continue;
+    const x = Number(v);
+    if (!Number.isFinite(x) || x < RULE_RANGE[k][0] || x > RULE_RANGE[k][1]) return null;
+    out[k] = Math.round(x * 1000) / 1000;
+  }
+  return out;
+}
+
 async function getSurvey(env, sid) {
   const s = await env.DB.prepare("SELECT * FROM surveys WHERE id = ?").bind(sid).first();
   if (!s) return null;
-  return { ...s, title: JSON.parse(s.title), criteria: JSON.parse(s.criteria) };
+  return { ...s, title: JSON.parse(s.title), criteria: JSON.parse(s.criteria),
+    rules: { ...DEFAULT_RULES, ...(s.rules ? JSON.parse(s.rules) : {}) } };
 }
 
 // A ballot is on the board only once its file is complete; an interrupted upload never appears.
@@ -113,7 +132,7 @@ async function surveyView(env, s) {
     .bind(s.id).all();
   const ballots = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ballots b ${BALLOT_DONE} WHERE b.survey = ? AND b.round = ?`)
     .bind(s.id, s.round).first();
-  return { id: s.id, title: s.title, criteria: s.criteria, k: s.k, round: s.round, status: s.status,
+  return { id: s.id, title: s.title, criteria: s.criteria, k: s.k, rules: s.rules, round: s.round, status: s.status,
     ballots: ballots.n, files: files.results };
 }
 
@@ -123,12 +142,15 @@ async function createSurvey(req, env) {
   const criteria = Array.isArray(body.criteria) ? body.criteria.filter((c) => c && (c.en || c.vi)) : [];
   const experts = Math.min(Math.max(parseInt(body.experts, 10) || 0, 1), 500);
   if (criteria.length < 1 || criteria.length > 800) return err(400, "add between 1 and 800 criteria");
+  const rules = parseRules(body.rules);
+  if (!rules) return err(400, "rules: keep 0.05-0.95, distance 0.05-0.5, share 0.5-1");
   const id = newId();
   const now = Date.now();
   const tokens = { organizer: newToken(), holders: [newToken(), newToken(), newToken()], experts: [] };
   for (let i = 0; i < experts; i++) tokens.experts.push(newToken());
-  const stmts = [env.DB.prepare("INSERT INTO surveys (id, title, criteria, k, created) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, JSON.stringify(body.title || {}), JSON.stringify(criteria), criteria.length, now)];
+  const stmts = [env.DB.prepare("INSERT INTO surveys (id, title, criteria, k, rules, created) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(id, JSON.stringify(body.title || {}), JSON.stringify(criteria), criteria.length,
+      Object.keys(rules).length ? JSON.stringify(rules) : null, now)];
   const add = async (t, role, member = null) =>
     stmts.push(env.DB.prepare("INSERT INTO tokens (hash, survey, role, member) VALUES (?, ?, ?, ?)")
       .bind(await sha256hex(t), id, role, member));
