@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [app-layer]
-    paths: ["spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
+    paths: ["requirements.txt", "pyproject.toml", "spike/**", "fdfhe/**", "wasm/**", "server/**", "worker/**", "tests/e2e.js", "web/assets/**", ".github/workflows/wasm-spike.yml", ".github/scripts/**"]
 permissions:
   contents: write
 env:
