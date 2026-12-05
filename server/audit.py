@@ -71,9 +71,10 @@ def audit(sid, r=None, receipt=None):
     a.check(set(used + dropped) <= set(board), f"{len(used)} counted + {len(dropped)} dropped ballots are on the board",
             f"missing {sorted(set(used + dropped) - set(board))}")
     a.check([x for x in board if x in set(used)] == used, "batch1 keeps the board's order")
+    # A ballot file can only be written by the ballot request itself, while voting is open, so every ballot on
+    # the board must be in batch1. One that isn't was left out of the count.
     late = [x for x in board if x not in set(used + dropped)]
-    if late:
-        print(f"[note] {len(late)} ballot(s) finished uploading after voting closed and were not counted: {late}")
+    a.check(not late, "every ballot on the board was counted or dropped", f"left out {late}")
 
     cc, _ = R.load_context(sid)
     ballots, receipts, redropped = R.load_ballots(sid, {"round": r}, cc, used + dropped)
@@ -126,7 +127,7 @@ def audit(sid, r=None, receipt=None):
         elif hit[0] in dropped:
             a.check(False, f"receipt {receipt} was counted", "dropped as unreadable")
         elif hit[0] in late:
-            a.check(False, f"receipt {receipt} was counted", "upload finished after voting closed")
+            a.check(False, f"receipt {receipt} was counted", "left out of batch1")
         else:
             i = used.index(hit[0])
             a.check(i not in invalid, f"receipt {receipt} is ballot #{i} and was counted", "marked invalid")
