@@ -142,4 +142,8 @@ test("static site is served", async () => {
   const r = await api("/vote.html");
   assert.strictEqual(r.status, 200);
   assert.match(await r.text(), /vote\.js/);
+  const csp = r.headers.get("content-security-policy") || "";
+  assert.match(csp, /script-src 'self' /);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.strictEqual(r.headers.get("x-content-type-options"), "nosniff");
 });

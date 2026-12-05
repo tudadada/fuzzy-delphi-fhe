@@ -172,6 +172,6 @@ Holder 1's key always does the "lead" partial decryption, whether used by holder
 
 | # | Gap | Effect | Path forward |
 |---|---|---|---|
-| G11 | Code delivery | Experts and holders trust the JavaScript and wasm the site serves. A malicious host could serve code that leaks answers or keys | Publish hashes of each release, use subresource integrity, allow self-hosting, and offer an offline holder tool |
+| G11 | Code delivery | Experts and holders trust the JavaScript and wasm the site serves. A malicious host could serve code that leaks answers or keys | Partly done: each `v*` tag attaches `SHA256SUMS` of `web/` to the GitHub release, and `scripts/release_manifest.py --verify URL` compares a live site with it; a strict CSP (`web/_headers`) blocks inline and third-party scripts. Still open: drop `'unsafe-eval'` (rebuild the wasm with `-sDYNAMIC_EXECUTION=0`), self-hosting guide, offline holder tool |
 | G12 | Link tokens | Anyone with a link acts in that role. Tokens stay in the URL fragment, which is never sent to the server | Short-lived tokens, optional sign-in |
 | G13 | Batched check reviewed only here | Theorem 1′ is new | Independent review |

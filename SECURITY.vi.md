@@ -175,6 +175,6 @@ Khoá của người giữ chìa số 1 luôn làm phần giải mã "lead", dù
 
 | # | Khoảng trống | Hệ quả | Hướng xử lý |
 |---|---|---|---|
-| G11 | Cách phân phối code | Chuyên gia và người giữ chìa phải tin JavaScript và WASM do trang phục vụ. Bên host gian có thể phục vụ code làm lộ câu trả lời hoặc khoá | Công bố hash của mỗi bản phát hành, dùng subresource integrity, cho phép tự host, có công cụ offline cho người giữ chìa |
+| G11 | Cách phân phối code | Chuyên gia và người giữ chìa phải tin JavaScript và WASM do trang phục vụ. Bên host gian có thể phục vụ code làm lộ câu trả lời hoặc khoá | Đã làm một phần: mỗi tag `v*` đính kèm `SHA256SUMS` của `web/` vào GitHub release, và `scripts/release_manifest.py --verify URL` so một trang đang chạy với nó; CSP chặt (`web/_headers`) chặn script inline và script bên thứ ba. Còn lại: bỏ `'unsafe-eval'` (build lại wasm với `-sDYNAMIC_EXECUTION=0`), hướng dẫn tự host, công cụ offline cho người giữ chìa |
 | G12 | Token trong link | Ai có link thì hành động được với vai trò đó. Token nằm ở phần fragment của URL, không bao giờ gửi lên máy chủ | Token ngắn hạn, tuỳ chọn đăng nhập |
 | G13 | Kiểm phiếu theo lô mới chỉ được phân tích ở đây | Định lý 1′ là mới | Thẩm định độc lập |
