@@ -84,13 +84,13 @@ Mỗi chuyên gia giữ biên nhận h_i = H(ct_i). Máy chủ công bố BB, da
 
 *Chứng minh.* (1) Sửa ct_i thành ct′ ≠ ct_i mà vẫn có H(ct′) = h_i đòi hỏi tìm được tiền ảnh thứ hai. (2)–(3) Phép tính lại của kiểm toán viên tạo ra đúng bản mã mà máy chủ trung thực sẽ tạo, vì mọi phép toán đều tất định (đã xác minh thực nghiệm: mã băm tính lại khớp từng byte). Máy chủ công bố một bản mã khác có cùng mã băm là đã tìm được trùng mã băm. ∎
 
-**Chưa bao phủ:** bước xáo trộn độ lệch dùng số ngẫu nhiên của máy chủ, là biện pháp bảo vệ riêng tư chứ không phải bước kiểm chứng được; và kết quả giải mã của hội đồng được tin tưởng (G3).
+**Chưa bao phủ:** kết quả giải mã của hội đồng được tin tưởng (G3). (Từ v0.5 không còn bước xáo trộn: phép đếm chỉ là tổng các lá phiếu, nên toàn bộ phép gộp là tất định và tính lại được.)
 
 ## 6. Giữ kín phiếu — phác thảo chứng minh và khoảng trống
 
 **Tuyên bố.** Một kẻ tấn công mua chuộc tối đa một thành viên hội đồng và quan sát mọi dữ liệu công khai sẽ không biết gì về các phiếu hợp lệ trung thực ngoài phần rò rỉ
 
-  𝓛 = (trung bình mờ và điểm giải mờ chung; một bit hợp lệ/không hợp lệ cho mỗi phiếu; tập hợp các độ lệch đồng thuận, nếu máy chủ không thông đồng; nội dung của các phiếu gian).
+  𝓛 = (trung bình mờ và điểm giải mờ chung; một bit hợp lệ/không hợp lệ cho mỗi phiếu; với mỗi tiêu chí, số phiếu hợp lệ chọn từng mức; nội dung của các phiếu gian).
 
 **Phác thảo.**
 1. **Các mảnh Shamir.** Với t = 2, mỗi thành viên giữ một mảnh của phần khóa của từng thành viên khác; một mảnh Shamir đơn lẻ hoàn toàn độc lập với bí mật. Phần khóa mà thành viên bị mua chuộc thấy được có thể mô phỏng được.
@@ -109,7 +109,7 @@ Mỗi chuyên gia giữ biên nhận h_i = H(ct_i). Máy chủ công bố BB, da
 **Các rò rỉ khác.**
 - **Phiếu gian.** Khi số che công khai, giá trị kiểm là hàm công khai của các ẩn số nhỏ; hội đồng có thể thử hết để suy ra nội dung phiếu gian. Phiếu hợp lệ luôn giải mã ra 0 nên không lộ gì.
 - **Khôi phục khóa.** Khi vắng một thành viên, những người có mặt khôi phục phần khóa của người vắng (OpenFHE `RecoverSharedKey`). Phần khóa đó sau đó bị lộ cho người thực hiện khôi phục. **Dùng khóa mới cho mỗi đợt lấy ý kiến.**
-- **Xáo trộn** chỉ che được độ lệch nào thuộc về ai khi máy chủ không thông đồng với hội đồng.
+- **Histogram.** Trước v0.5, mỗi chuyên gia có một hàng bình phương độ lệch được giải mã; khi biết tổng, hàng này xác định mức chuyên gia chọn ở mọi tiêu chí, nên xáo trộn chỉ che danh tính chứ không che cả vectơ câu trả lời. v0.5 chỉ giải mã số người chọn mỗi mức theo tiêu chí. Số đếm này vẫn lộ câu trả lời khi cả hội đồng (hoặc gần cả) chọn giống nhau, và panel nhỏ lộ nhiều hơn panel lớn.
 
 ## 7. Các khoảng trống còn mở
 

@@ -57,10 +57,10 @@ def test_validity_and_audit(round_data):
 def test_aggregate_exact(round_data):
     com, cc, votes, cts, receipts = round_data
     good = list(range(2, E))
-    S, D2 = fdfhe.aggregate(cc, K, [cts[i] for i in good])
-    S_dec = np.stack([com.decrypt(s, K) for s in S])
-    D2_dec = np.stack([com.decrypt(d, K, present=(2, 3)) for d in D2])
-    res = fdfhe.summarize(S_dec, D2_dec, len(good))
+    H = fdfhe.tally(cc, [cts[i] for i in good])
+    H_dec = com.decrypt(H, LV * K, present=(2, 3))
+    assert np.array_equal(H_dec.reshape(LV, K), np.stack([(votes[good] == l).sum(0) for l in range(LV)]))
+    res = fdfhe.summarize(H_dec, K)
     Tp = TFN[votes[good]] / 4
     Mp = Tp.mean(0)                                          # (K, 3)
     dp = np.sqrt(((Tp - Mp) ** 2).mean(2))                   # (G, K)

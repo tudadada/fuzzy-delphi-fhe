@@ -54,10 +54,10 @@ seed = fdfhe.board_seed(receipts)
 t = time.time()
 checks = [fdfhe.validity_check(cc, K, c, *fdfhe.validity_masks(seed, i, K, 0)) for i, c in enumerate(cts)]
 good = list(range(1, E))                                                 # what validity should find
-S, D2 = fdfhe.aggregate(cc, K, [cts[i] for i in good])
+H = fdfhe.tally(cc, [cts[i] for i in good])
 print(f"server compute {time.time() - t:.2f}s")
 
-to_dec = checks + S + D2
+to_dec = checks + [H]
 names = []
 for i, c in enumerate(to_dec):
     assert openfhe.SerializeToFile(J(f"dec_{i}.bin"), c, BINARY)
@@ -78,9 +78,7 @@ valid = [bool(np.all(vals[i][:K] == 0)) for i in range(E)]
 assert valid == [False] + [True] * (E - 1), f"validity wrong: {valid}"
 print("validity from wasm-made keys: OK", valid)
 
-S_dec = np.stack([vals[E + j][:K] for j in range(3)])
-D2_dec = np.stack([vals[E + 3 + g][:K] for g in range(len(good))])
-res = fdfhe.summarize(S_dec, D2_dec, len(good))
+res = fdfhe.summarize(vals[E], K)
 Tp = TFN[votes[good]] / 4; Mp = Tp.mean(0); dp = np.sqrt(((Tp - Mp) ** 2).mean(2))
 for k, r in enumerate(res):
     assert np.allclose(r["fuzzy_mean"], Mp[k], atol=1e-4), (k, r, Mp[k])
