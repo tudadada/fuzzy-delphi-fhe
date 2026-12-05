@@ -58,6 +58,30 @@
     }).join("");
   }
 
+  // Receipt lookup: is my ballot on the board, and was it counted? (server/audit.py checks the rest)
+  async function lookup(input) {
+    const x = input.toLowerCase().replace(/[^0-9a-f]/g, "");
+    if (x.length < 16) return ["warn", "results.receipt.short"];
+    const board = (await Fd.api.board(Fd.sid, res.round)).ballots.map((b) => b.receipt).filter((r) => r.startsWith(x));
+    if (board.length !== 1) return ["bad", "results.receipt.none"];
+    const get = (b) => Fd.api.getJsonFile(Fd.sid, `rounds/${res.round}/server/batch${b}/list.json`).catch(() => null);
+    const [l1, l3] = await Promise.all([get(1), get(3)]);
+    const i = l1 ? l1.receipts.indexOf(board[0]) : -1;
+    if (i < 0) return ["bad", l1 && l1.dropped.some((d) => d.receipt === board[0]) ? "results.receipt.dropped" : "results.receipt.late"];
+    if (l3 && l3.invalid.includes(i)) return ["bad", "results.receipt.invalid"];
+    return ["ok", "results.receipt.ok"];
+  }
+  if (live && res) {
+    $("rc").hidden = false;
+    $("rc-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const out = $("rc-out");
+      let kind = "bad", key = "results.receipt.error";
+      try { [kind, key] = await lookup($("rc-in").value); } catch (e) { console.error(e); }
+      out.className = `note ${kind}`; out.textContent = t(key); out.hidden = false;
+    });
+  }
+
   await I18N.init();
   render();
   I18N.onChange(render);
