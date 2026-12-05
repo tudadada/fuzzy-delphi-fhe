@@ -4,7 +4,7 @@
 
 Expert consensus with **triangular fuzzy numbers** using the **fuzzy Delphi method**, where **nobody can read an individual expert's ballot** — not the server, not the organiser. Only the aggregate result is decrypted, and only when **enough committee members** (2 of 3) agree. Anyone can **recompute and verify** the server's aggregation. Cheating ballots are detected and discarded without revealing their content.
 
-> **Status:** proof of concept (v0.4). Simulated data, not yet reviewed by cryptographers, not yet tested with a real panel. Feedback and vulnerability reports are very welcome.
+> **Status:** proof of concept (v0.5: protocol v0.4 plus a working web app). Simulated data, not yet reviewed by cryptographers, not yet tested with a real panel. Feedback and vulnerability reports are very welcome.
 
 🇻🇳 [Bản tiếng Việt](README.vi.md)
 
@@ -31,7 +31,27 @@ Fuzzy Delphi rules follow Chen (2000) and Cheng & Lin (2002): consensus when dis
 
 > ⚠️ **Security notice (v0.1–v0.2):** the ballot-validity check in `03`, `04` and `05` is **flawed**. It summed x(x−1) over the 5 levels before masking, so a non-one-hot ballot such as (2, b, c, 0, 0) with b + c = −1 and bc = 2 (mod p) passes the check. In tests this distorted the fuzzy mean by over 1,000× on a 0–1 scale. **Fixed in v0.3 (`07_public_validity.py`). Do not use earlier versions.**
 
-## What's new in v0.4 (`delphi/09_hardened.py`) — current
+## Current version: v0.5 — web app
+
+v0.5 keeps the v0.4 protocol unchanged and wraps it in an app that a real panel can use:
+
+| Part | Where | What it does |
+|---|---|---|
+| Web pages (EN/VI) | `web/` | Organiser creates a survey; experts vote; key holders hold their key; anyone views results. Ballots are encrypted in the browser with OpenFHE compiled to WebAssembly. |
+| Key ceremony | `web/assets/ceremony.js`, `keyvault.js` | Key holders generate the joint key in their own browser. Each key file is locked with a passphrase; a 2-of-3 Shamir backup lets two holders stand in for an absent one. |
+| API | `worker/` | Cloudflare Worker (KV + D1): surveys, roles, write-once bulletin board, ballots. Holds no secret keys. |
+| Round processing | `server/round.py`, `server/finish.js`, `.github/workflows/round.yml` | Checks ballots and adds them into a per-criterion histogram of levels, on ciphertexts. Only the histogram is decrypted, never a per-expert value. Runs in a public GitHub workflow, so anyone can rerun it. |
+| Public audit | `server/audit.py`, results page | Anyone can recompute a published round from the public board; experts can look up their receipt. |
+| Batched validity check | `fdfhe/batch.py` | Opens one combined check per repetition instead of one per ballot; falls back to per-ballot checks only if a ballot is invalid. |
+| Library and tests | `fdfhe/`, `tests/` | Python reference implementation, unit tests, soundness simulation, full end-to-end round in CI. |
+
+The app-level changes, including the batched check (Theorem 1′) and the new gaps G11–G13, are described in [SECURITY.md §9](SECURITY.md#9-app-layer-v05--what-changes). **They are not yet reviewed.**
+
+## Version history
+
+The protocol evolved in steps, each kept as a standalone script in `delphi/` so every figure below can be reproduced. Only the newest protocol (`09_hardened.py`, used by the app) should be deployed.
+
+### v0.4 (`delphi/09_hardened.py`) — hardened protocol, used by v0.5
 
 Hardening based on the [security analysis](SECURITY.md). The protocol and all tests are unchanged; three settings change:
 
@@ -48,7 +68,7 @@ All tests = 3 cheating ballots caught (including the v0.2 exploit), no false pos
 
 **Cost of hardening:** upload grows from 385 KB to 1,281 KB per expert and validation is several times slower. For a panel of 50 experts this remains about a minute of server time. v0.3 (`07`) is kept for comparison but should not be used in deployment.
 
-## What's new in v0.3 (`delphi/07_public_validity.py`)
+### v0.3 (`delphi/07_public_validity.py`)
 
 1. **Fixed the validity-check flaw.** Each slot's x(x−1) is now masked by its own random value *before* summing, so every entry must satisfy x ∈ {0, 1}.
 2. **Publicly verifiable ballot validation (Fiat–Shamir).** The masks are no longer secret values chosen by the server. They are derived from the SHA-256 of the entire bulletin board, **only after all ballots are locked**. Anyone can recompute the validity check; a cheater cannot know the masks in advance.
@@ -70,7 +90,7 @@ Validation time (3 repetitions): 4.2 s for 20 × 30, 10.5 s for 50 × 100.
 
 **Trade-off:** with public masks, the committee can infer the content of an **invalid** ballot (values are small, so they can be brute-forced). Valid ballots reveal nothing — their check is always 0. A cheater loses ballot privacy.
 
-## What's new in v0.2 (`delphi/05_verifiable_tofn.py`)
+### v0.2 (`delphi/05_verifiable_tofn.py`)
 
 Changes made in response to external review:
 
@@ -89,7 +109,7 @@ Total time covers validation, aggregation and all threshold decryptions (includi
 
 **Not covered by public verification in v0.2:** the ballot-validity check used secret random masks. **Addressed in v0.3.**
 
-## Comparison with secret sharing (`delphi/06_baseline_secret_sharing.py`)
+### Comparison with secret sharing (`delphi/06_baseline_secret_sharing.py`)
 
 The same fuzzy-mean computation using **additive secret sharing** across 3 servers (the approach used by Prio and MPC systems):
 
@@ -111,7 +131,7 @@ The same fuzzy-mean computation using **additive secret sharing** across 3 serve
 
 **When FHE makes sense:** when it is hard to find several independent organisations willing to run non-colluding servers — e.g. a single association, festival or council that runs its own panel. When independent operators are available, secret sharing is the better engineering choice.
 
-## Measured results (v0.1: `delphi/04_packed_final.py`)
+### v0.1 — measured results (`delphi/04_packed_final.py`)
 
 OpenFHE, BFV, multiplicative depth 2, N = 8192, 3-party threshold decryption. A standard cloud machine, no GPU.
 
@@ -125,7 +145,7 @@ OpenFHE, BFV, multiplicative depth 2, N = 8192, 3-party threshold decryption. A 
 - Two cheating strategies tested: stuffing 50 votes into one level; selecting two levels at once.
 - Results are **exact** (integer arithmetic), not approximate.
 
-### Optimisation path
+#### Optimisation path
 
 | Version | Approach | Upload per expert | Evaluation keys | Notes |
 |---|---|---|---|---|
@@ -135,13 +155,13 @@ OpenFHE, BFV, multiplicative depth 2, N = 8192, 3-party threshold decryption. A 
 | `04_packed_final.py` | Pack all 5 levels into 1 ciphertext | **385 KB** | — | v0.1 |
 | `05_verifiable_tofn.py` | + 2-of-3 threshold, public verification, shuffling | **385 KB** | — | v0.2 (flawed validity check) |
 | `07_public_validity.py` | + fixed validity check, public masks, 3 repetitions | **385 KB** | — | v0.3 |
-| `09_hardened.py` | + noise flooding, SHAKE-256 masks, 5 repetitions | **1,281 KB** | — | **v0.4 (current)** |
+| `09_hardened.py` | + noise flooding, SHAKE-256 masks, 5 repetitions | **1,281 KB** | — | **v0.4 (used by v0.5 app)** |
 
 Compressing ciphertexts (zlib, lzma) gave no reduction (385 → 382 KB), as expected for high-entropy data.
 
 ## Security analysis
 
-See **[SECURITY.md](SECURITY.md)**: threat model, proofs of ballot-validation soundness (Theorem 1, with a grinding bound) and verifiability against a cheating server (Theorem 2), a conditional proof sketch for ballot privacy, and the list of open gaps. Noise flooding, cryptographic mask derivation and 5 repetitions are enabled from **v0.4**.
+See **[SECURITY.md](SECURITY.md)**: threat model, proofs of ballot-validation soundness (Theorem 1, with a grinding bound) and verifiability against a cheating server (Theorem 2), a conditional proof sketch for ballot privacy, and the list of open gaps. Noise flooding, cryptographic mask derivation and 5 repetitions are enabled from **v0.4**. Section 9 covers the v0.5 app layer.
 
 ## Known limitations
 
@@ -151,6 +171,8 @@ See **[SECURITY.md](SECURITY.md)**: threat model, proofs of ballot-validation so
 4. No protection yet against experts submitting **maliciously crafted ciphertexts** (not honestly generated encryptions). This would require zero-knowledge proofs of correct encryption — open work.
 5. Cost is much higher than secret sharing (see comparison).
 6. Simulated data; no independent security review.
+7. **Code delivery (G11):** experts and key holders trust the JavaScript and WebAssembly the site serves. Partly addressed: each release publishes SHA-256 hashes of `web/` (`scripts/release_manifest.py --verify`) and a strict CSP blocks third-party scripts. A self-hosting guide and an offline holder tool are still open.
+8. **Link tokens (G12):** anyone holding a role link acts in that role.
 
 ## Prior work
 
@@ -185,12 +207,22 @@ curl -L -o exploration/german.data https://raw.githubusercontent.com/selva86/dat
 pip install -r requirements.txt          # app, fdfhe library and tests; OpenFHE wheels: Ubuntu 24.04 + Python 3.12 or 22.04 + 3.10
 pip install -r requirements-exploration.txt   # also the TenSEAL/pandas/scikit-learn experiments
 pip install -e .                          # optional: import fdfhe from anywhere
-python delphi/09_hardened.py              # current version (v0.4)
+python delphi/09_hardened.py              # current protocol (v0.4, used by the v0.5 app)
 python delphi/07_public_validity.py       # v0.3
 python delphi/05_verifiable_tofn.py       # v0.2
 python delphi/06_baseline_secret_sharing.py   # secret-sharing comparison
 python delphi/04_packed_final.py          # v0.1
 python delphi/02_bfv_integer.py           # simple BFV version (TenSEAL)
+python -m pytest tests/test_fdfhe.py      # library tests
+```
+
+Run the web app locally (Node 22, Python 3.12):
+
+```bash
+cd worker && npm ci
+npm run db:local                          # create the local D1 database
+npm run dev                               # API and web pages on http://127.0.0.1:8787
+bash tests/ci_e2e.sh                      # from the repo root: API tests and a full end-to-end round
 ```
 
 ## How this was made

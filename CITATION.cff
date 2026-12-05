@@ -4,8 +4,8 @@ title: "Encrypted Fuzzy Delphi: expert consensus on homomorphically encrypted ba
 authors:
   - name: "Tuda"
     email: "ceo@dottheworld.com"
-version: "0.4.0"
-date-released: "2026-11-04"
+version: "0.5.0"
+date-released: "2026-12-05"
 license: MIT
 repository-code: "https://github.com/tudadada/fuzzy-delphi-fhe"
 keywords:

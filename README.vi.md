@@ -4,7 +4,7 @@
 
 Lấy ý kiến chuyên gia bằng **số mờ tam giác** theo phương pháp **Delphi mờ**, trong đó **không ai đọc được phiếu của từng người** — kể cả máy chủ và người tổ chức. Chỉ kết quả chung được giải mã, và chỉ khi **đủ số thành viên hội đồng** (2 trên 3) cùng đồng ý. Bất kỳ ai cũng **tính lại và kiểm chứng** được phép gộp của máy chủ. Phiếu gian bị phát hiện và loại bỏ mà không lộ nội dung.
 
-> **Trạng thái:** bản chứng minh khái niệm (proof of concept), phiên bản v0.4. Dữ liệu giả lập, chưa được chuyên gia mật mã thẩm định, chưa thử với hội đồng thật. Rất mong nhận góp ý và chỉ ra lỗ hổng.
+> **Trạng thái:** bản chứng minh khái niệm (proof of concept), phiên bản v0.5: giao thức v0.4 kèm ứng dụng web chạy được. Dữ liệu giả lập, chưa được chuyên gia mật mã thẩm định, chưa thử với hội đồng thật. Rất mong nhận góp ý và chỉ ra lỗ hổng.
 
 🇬🇧 [English version](README.md)
 
@@ -31,7 +31,27 @@ Quy tắc Delphi mờ dùng theo Chen (2000) và Cheng & Lin (2002): đồng thu
 
 > ⚠️ **Thông báo bảo mật (v0.1–v0.2):** bước kiểm tra phiếu hợp lệ trong `03`, `04` và `05` **có lỗ hổng**. Nó cộng gộp x(x−1) của 5 mức trước khi che ngẫu nhiên, nên một phiếu không phải một-ô như (2, b, c, 0, 0) với b + c = −1 và bc = 2 (mod p) vẫn lọt qua. Khi thử, phiếu này làm trung bình mờ sai hơn 1.000 lần trên thang 0–1. **Đã sửa ở v0.3 (`07_public_validity.py`). Không dùng các phiên bản cũ.**
 
-## Điểm mới trong v0.4 (`delphi/09_hardened.py`), phiên bản hiện tại
+## Phiên bản hiện tại: v0.5, ứng dụng web
+
+v0.5 giữ nguyên giao thức v0.4 và đóng gói thành ứng dụng mà một hội đồng thật có thể dùng:
+
+| Thành phần | Vị trí | Chức năng |
+|---|---|---|
+| Trang web (Anh/Việt) | `web/` | Người tổ chức tạo khảo sát; chuyên gia bỏ phiếu; người giữ khóa giữ khóa; ai cũng xem được kết quả. Phiếu được mã hóa ngay trên trình duyệt bằng OpenFHE biên dịch sang WebAssembly. |
+| Nghi thức tạo khóa | `web/assets/ceremony.js`, `keyvault.js` | Người giữ khóa cùng tạo khóa chung ngay trên trình duyệt của mình. Mỗi file khóa được khóa bằng mật khẩu; bản sao lưu Shamir 2 trên 3 cho phép hai người thay cho một người vắng mặt. |
+| API | `worker/` | Cloudflare Worker (KV + D1): khảo sát, vai trò, bảng phiếu chỉ ghi một lần, phiếu bầu. Không giữ khóa bí mật nào. |
+| Xử lý vòng bỏ phiếu | `server/round.py`, `server/finish.js`, `.github/workflows/round.yml` | Kiểm phiếu rồi cộng vào bảng đếm số người chọn từng mức của từng tiêu chí, ngay trên bản mã. Chỉ bảng đếm này được giải mã, không có giá trị nào của riêng một chuyên gia. Chạy trong workflow GitHub công khai, nên ai cũng chạy lại được. |
+| Kiểm toán công khai | `server/audit.py`, trang kết quả | Ai cũng tính lại được một vòng đã công bố từ bảng phiếu công khai; chuyên gia tra được biên nhận của mình. |
+| Kiểm phiếu theo lô | `fdfhe/batch.py` | Mở một phép kiểm gộp cho mỗi lần lặp thay vì từng phiếu; chỉ quay về kiểm từng phiếu khi có phiếu gian. |
+| Thư viện và kiểm thử | `fdfhe/`, `tests/` | Bản cài đặt tham chiếu bằng Python, kiểm thử đơn vị, mô phỏng tính đúng đắn, chạy trọn một vòng đầu-cuối trong CI. |
+
+Các thay đổi ở lớp ứng dụng, gồm kiểm phiếu theo lô (Định lý 1′) và các khoảng trống mới G11–G13, được mô tả ở [SECURITY.vi.md mục 9](SECURITY.vi.md). **Các phần này chưa được thẩm định.**
+
+## Lịch sử phiên bản
+
+Giao thức được phát triển qua từng bước, mỗi bước giữ thành một script riêng trong `delphi/` để có thể chạy lại mọi số liệu bên dưới. Chỉ triển khai giao thức mới nhất (`09_hardened.py`, ứng dụng đang dùng).
+
+### v0.4 (`delphi/09_hardened.py`): giao thức gia cố, dùng trong v0.5
 
 Gia cố theo [phân tích an toàn](SECURITY.vi.md). Giao thức và mọi phép thử giữ nguyên; chỉ thay ba cài đặt:
 
@@ -48,7 +68,7 @@ Mọi phép thử gồm: bắt cả 3 phiếu gian (kể cả phiếu khai thác
 
 **Cái giá của gia cố:** dung lượng mỗi người gửi tăng từ 385 KB lên 1.281 KB và bước kiểm phiếu chậm hơn vài lần. Với hội đồng 50 chuyên gia, thời gian máy chủ vẫn khoảng một phút. Bản v0.3 (`07`) được giữ lại để so sánh nhưng không nên dùng khi triển khai.
 
-## Điểm mới trong v0.3 (`delphi/07_public_validity.py`)
+### v0.3 (`delphi/07_public_validity.py`)
 
 1. **Vá lỗ hổng kiểm phiếu.** Giá trị x(x−1) của **từng ô** được che bằng một số ngẫu nhiên riêng *trước khi* cộng, nên mọi ô đều phải là 0 hoặc 1.
 2. **Kiểm phiếu kiểm chứng công khai được (Fiat–Shamir).** Số che không còn là bí mật do máy chủ chọn. Chúng được sinh từ mã băm SHA-256 của toàn bộ bảng tin, **chỉ sau khi mọi phiếu đã được khóa**. Ai cũng tính lại được bước kiểm phiếu; kẻ gian không thể biết trước số che.
@@ -70,7 +90,7 @@ Thời gian kiểm phiếu (lặp 3 lần): 4,2 giây với 20 × 30, 10,5 giây
 
 **Đánh đổi:** khi số che công khai, hội đồng có thể suy ra nội dung của phiếu **gian** (các giá trị nhỏ nên thử hết được). Phiếu hợp lệ không lộ gì, vì kết quả kiểm tra của nó luôn bằng 0. Ai gian lận thì mất quyền giữ kín phiếu.
 
-## Điểm mới trong v0.2 (`delphi/05_verifiable_tofn.py`)
+### v0.2 (`delphi/05_verifiable_tofn.py`)
 
 Các thay đổi theo góp ý đánh giá độc lập:
 
@@ -89,7 +109,7 @@ Tổng thời gian gồm kiểm phiếu, gộp kết quả và mọi lần giả
 
 **Phần chưa kiểm chứng công khai được ở v0.2:** bước kiểm tra phiếu hợp lệ dùng số che bí mật. **Đã xử lý ở v0.3.**
 
-## So sánh với chia sẻ bí mật (`delphi/06_baseline_secret_sharing.py`)
+### So sánh với chia sẻ bí mật (`delphi/06_baseline_secret_sharing.py`)
 
 Cùng phép tính trung bình mờ, nhưng dùng **chia sẻ bí mật cộng** qua 3 máy chủ (cách mà Prio và các hệ thống tính toán đa bên dùng):
 
@@ -111,7 +131,7 @@ Cùng phép tính trung bình mờ, nhưng dùng **chia sẻ bí mật cộng** 
 
 **Khi nào FHE hợp lý:** khi khó tìm được nhiều tổ chức độc lập chịu vận hành các máy chủ không thông đồng. Ví dụ một hội, một liên hoan hay một hội đồng tự tổ chức đợt lấy ý kiến của mình. Khi có sẵn các bên vận hành độc lập, chia sẻ bí mật là lựa chọn kỹ thuật tốt hơn.
 
-## Kết quả đo (v0.1: `delphi/04_packed_final.py`)
+### v0.1: kết quả đo (`delphi/04_packed_final.py`)
 
 OpenFHE, BFV, độ sâu nhân 2, N = 8192, giải mã ngưỡng 3 bên. Một máy chủ đám mây thông thường, không GPU.
 
@@ -125,7 +145,7 @@ OpenFHE, BFV, độ sâu nhân 2, N = 8192, giải mã ngưỡng 3 bên. Một m
 - Hai kiểu phiếu gian đã thử: dồn 50 phiếu vào một ô; chọn cùng lúc hai mức.
 - Kết quả là **chính xác tuyệt đối** (số nguyên), không phải xấp xỉ.
 
-### Quá trình tối ưu
+#### Quá trình tối ưu
 
 | Phiên bản | Cách làm | Mỗi người gửi | Khóa tính toán | Ghi chú |
 |---|---|---|---|---|
@@ -135,13 +155,13 @@ OpenFHE, BFV, độ sâu nhân 2, N = 8192, giải mã ngưỡng 3 bên. Một m
 | `04_packed_final.py` | Dồn 5 mức vào 1 bản mã | **385 KB** | — | v0.1 |
 | `05_verifiable_tofn.py` | + ngưỡng 2/3, kiểm chứng công khai, xáo trộn | **385 KB** | — | v0.2 (kiểm phiếu có lỗ hổng) |
 | `07_public_validity.py` | + vá kiểm phiếu, số che công khai, lặp 3 lần | **385 KB** | — | v0.3 |
-| `09_hardened.py` | + phủ nhiễu, số che SHAKE-256, lặp 5 lần | **1.281 KB** | — | **v0.4 (hiện tại)** |
+| `09_hardened.py` | + phủ nhiễu, số che SHAKE-256, lặp 5 lần | **1.281 KB** | — | **v0.4 (dùng trong ứng dụng v0.5)** |
 
 Đã thử nén bản mã (zlib, lzma): không giảm được (385 → 382 KB), đúng như lý thuyết vì bản mã có tính ngẫu nhiên cao.
 
 ## Phân tích an toàn
 
-Xem **[SECURITY.vi.md](SECURITY.vi.md)**: mô hình đe dọa, chứng minh bước kiểm phiếu là đúng đắn (Định lý 1, kèm cận chống thử lại) và kiểm chứng được trước máy chủ gian lận (Định lý 2), phác thảo chứng minh có điều kiện cho tính giữ kín phiếu, và danh sách các khoảng trống còn mở. Từ **v0.4**, phủ nhiễu, sinh số che theo chuẩn mật mã và kiểm phiếu 5 lần đều được bật.
+Xem **[SECURITY.vi.md](SECURITY.vi.md)**: mô hình đe dọa, chứng minh bước kiểm phiếu là đúng đắn (Định lý 1, kèm cận chống thử lại) và kiểm chứng được trước máy chủ gian lận (Định lý 2), phác thảo chứng minh có điều kiện cho tính giữ kín phiếu, và danh sách các khoảng trống còn mở. Từ **v0.4**, phủ nhiễu, sinh số che theo chuẩn mật mã và kiểm phiếu 5 lần đều được bật. Mục 9 trình bày lớp ứng dụng v0.5.
 
 ## Giới hạn đã biết
 
@@ -151,6 +171,8 @@ Xem **[SECURITY.vi.md](SECURITY.vi.md)**: mô hình đe dọa, chứng minh bư�
 4. Chưa bảo vệ trước việc chuyên gia gửi **bản mã được chế tạo sai cấu trúc** (không phải bản mã mã hóa đúng cách). Cần chứng minh không tiết lộ (zero-knowledge) rằng bản mã được tạo đúng, đây là việc còn bỏ ngỏ.
 5. Chi phí cao hơn nhiều so với chia sẻ bí mật (xem phần so sánh).
 6. Dữ liệu giả lập; chưa có đánh giá bảo mật độc lập.
+7. **Phân phối mã (G11):** chuyên gia và người giữ khóa phải tin vào mã JavaScript và WebAssembly mà trang web gửi về. Đã xử lý một phần: mỗi bản phát hành công bố mã băm SHA-256 của `web/` (`scripts/release_manifest.py --verify`) và chính sách CSP chặt chặn mã từ bên thứ ba. Hướng dẫn tự lưu trữ và công cụ giữ khóa ngoại tuyến vẫn còn bỏ ngỏ.
+8. **Mã trong đường link (G12):** ai có đường link của một vai trò thì hành động được với vai trò đó.
 
 ## Đã có ai làm chưa?
 
@@ -185,12 +207,22 @@ curl -L -o exploration/german.data https://raw.githubusercontent.com/selva86/dat
 pip install -r requirements.txt          # app, thư viện fdfhe và test; wheel OpenFHE: Ubuntu 24.04 + Python 3.12 hoặc 22.04 + 3.10
 pip install -r requirements-exploration.txt   # thêm các thử nghiệm TenSEAL/pandas/scikit-learn
 pip install -e .                          # tuỳ chọn: import fdfhe từ bất kỳ đâu
-python delphi/09_hardened.py              # phiên bản hiện tại (v0.4)
+python delphi/09_hardened.py              # giao thức hiện tại (v0.4, ứng dụng v0.5 đang dùng)
 python delphi/07_public_validity.py       # v0.3
 python delphi/05_verifiable_tofn.py       # v0.2
 python delphi/06_baseline_secret_sharing.py   # đối chứng chia sẻ bí mật
 python delphi/04_packed_final.py          # v0.1
 python delphi/02_bfv_integer.py           # bản BFV đơn giản (TenSEAL)
+python -m pytest tests/test_fdfhe.py      # kiểm thử thư viện
+```
+
+Chạy ứng dụng web trên máy (Node 22, Python 3.12):
+
+```bash
+cd worker && npm ci
+npm run db:local                          # tạo cơ sở dữ liệu D1 cục bộ
+npm run dev                               # API và trang web tại http://127.0.0.1:8787
+bash tests/ci_e2e.sh                      # từ thư mục gốc: kiểm thử API và trọn một vòng đầu-cuối
 ```
 
 ## Minh bạch về cách làm
